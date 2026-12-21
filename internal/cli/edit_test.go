@@ -124,6 +124,9 @@ func TestEditConflict(t *testing.T) {
 	if r.code != exitConflict || !strings.Contains(r.stderr, buf) || !strings.Contains(r.stderr, "vela put --force") {
 		t.Fatalf("conflicting edit = %+v", r)
 	}
+	if !strings.Contains(r.stderr, "a.txt changed on the server while it was being edited") {
+		t.Fatalf("conflict message = %q", r.stderr)
+	}
 	assertKept(t, buf, "mine")
 	if r := h.ok("cat", "a.txt"); r.stdout != "theirs" {
 		t.Fatalf("server change lost: cat = %q", r.stdout)

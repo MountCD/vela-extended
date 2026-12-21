@@ -174,13 +174,19 @@ func (a *App) reportError(err error) int {
 	}
 	msg := err.Error()
 	var ae *api.Error
-	if errors.As(err, &ae) && ae.Message != "" {
+	var ce *cliError
+	switch {
+	// A CLI message that wraps a server error explains it in the terms of
+	// the command, so it wins over the server's own text.
+	case errors.As(err, &ce) && ce.msg != "":
+		msg = ce.msg
+		errors.As(err, &ae)
+	case errors.As(err, &ae) && ae.Message != "":
 		msg = ae.Message
 	}
 	// Messages can carry data (paths, server text): Errorf cleans them,
 	// except multiline messages, whose items were cleaned when joined.
-	var ce *cliError
-	if errors.As(err, &ce) && ce.multiline && msg == ce.msg {
+	if ce != nil && ce.multiline && msg == ce.msg {
 		a.printer.Errorf("vela:", "%s", output.Styled(msg))
 	} else {
 		a.printer.Errorf("vela:", "%s", msg)
