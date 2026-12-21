@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.11.1 — 2026-12-21
+
 ### Fixed
 
 - A conflicting `vela edit` reports that the file changed on the server
