@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- A conflicting `vela edit` reports that the file changed on the server
+  while it was being edited, instead of the server's bare "revision
+  mismatch" message.
+
 ## v0.11.0 — 2026-12-08
 
 ### Added
