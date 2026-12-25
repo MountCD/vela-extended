@@ -6,6 +6,7 @@ import "html/template"
 // inlined into the page (no extra requests, and allowed by the index CSP,
 // which only restricts loaded resources and style attributes).
 var iconPaths = map[string]string{
+	"actions":      `<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>`,
 	"logo":         `<path d="M4 5l8 14 8-14"/><path d="M8.5 5h7"/>`,
 	"parent":       `<path d="M12 19V5"/><path d="M5 12l7-7 7 7"/>`,
 	"folder":       `<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`,

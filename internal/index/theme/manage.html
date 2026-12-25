@@ -1,0 +1,31 @@
+{{define "title"}}{{.Title}} · {{.Site.Title}}{{end}}
+{{define "content"}}
+<h1>{{.Title}}</h1>
+{{if .Error}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
+{{if .Session.Notice}}<p class="notice" role="status">{{.Session.Notice}}</p>{{end}}
+{{if eq .Action "trash"}}
+{{if .Groups}}
+<table class="table">
+<thead><tr><th scope="col">Name</th><th scope="col">Items</th><th scope="col">Deleted</th><th scope="col">Actions</th></tr></thead>
+<tbody>{{range .Groups}}
+<tr><td>{{.Name}}</td><td>{{.Count}}</td><td><time datetime="{{iso .DeletedAt}}">{{date .DeletedAt}}</time></td><td><a class="button" href="/_vela/trash/restore?id={{.ID}}">Restore</a></td></tr>
+{{end}}</tbody></table>
+{{else}}<p class="empty">The trash is empty.</p>{{end}}
+{{else}}
+<form class="form" action="/_vela/{{.Action}}" method="post" {{if eq .Action "upload"}}enctype="multipart/form-data"{{end}}>
+<input type="hidden" name="csrf" value="{{.Session.CSRF}}">
+{{if .ID}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
+{{if .Target}}<input type="hidden" name="path" value="{{.Target}}"><p>{{.Target}}</p>{{end}}
+{{range .Selected}}<input type="hidden" name="selected" value="{{.}}">{{end}}
+{{range .Fields}}
+{{if eq .Type "hidden"}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+{{else}}<label>{{.Label}}
+{{if .Options}}{{$field := .}}<select name="{{.Name}}" {{if .Required}}required{{end}}>{{range .Options}}<option {{if eq . $field.Value}}selected{{end}}>{{.}}</option>{{end}}</select>
+{{else if eq .Type "textarea"}}<textarea name="{{.Name}}" {{if .Required}}required{{end}}>{{.Value}}</textarea>
+{{else}}<input type="{{.Type}}" name="{{.Name}}" value="{{.Value}}" {{if .Required}}required{{end}} {{if eq .Type "file"}}multiple{{end}}>{{end}}
+</label>{{end}}
+{{end}}
+<div class="toolbar"><button class="button button-primary">{{.Title}}</button><a class="button" href="/_vela/directory?path={{.Directory}}">Cancel</a></div>
+</form>
+{{end}}
+{{end}}

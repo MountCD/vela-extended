@@ -28,6 +28,18 @@ const (
 // Session describes the signed-in web session a page is rendered for. Pages
 // for anonymous visitors have none.
 type Session struct {
+	// Write enables management controls. CSRF is only sent in HTML forms.
+	Write bool   `json:"-"`
+	CSRF  string `json:"-"`
+	// Select enables checkbox mode for the current listing.
+	Select bool `json:"-"`
+	// All checks every writable row in selection mode.
+	All bool `json:"-"`
+	// Notice and Undo describe the last operation and its optional trash ID.
+	Notice string `json:"-"`
+	Undo   string `json:"-"`
+	// Visibility is the default for new files.
+	Visibility string `json:"-"`
 	// Prefix is the directory prefix of the session's key; empty with Full.
 	Prefix string `json:"prefix"`
 	// Full is set when the key has no prefix and sees the whole store.
@@ -50,6 +62,10 @@ type Crumb struct {
 
 // Dir is a sub-directory row.
 type Dir struct {
+	// Path is the decoded object path used by management forms.
+	Path string `json:"-"`
+	// Writable is set only for entries covered by the session.
+	Writable    bool   `json:"-"`
 	Name        string `json:"name"`
 	URL         string `json:"url"`
 	Title       string `json:"title,omitempty"`
@@ -64,6 +80,10 @@ type Dir struct {
 
 // File is a file row.
 type File struct {
+	// Path is the decoded object path used by management forms.
+	Path string `json:"-"`
+	// Writable is set only for entries covered by the session.
+	Writable    bool      `json:"-"`
 	Name        string    `json:"name"`
 	URL         string    `json:"url"`
 	Title       string    `json:"title"`
@@ -84,6 +104,10 @@ type File struct {
 
 // Page is the data of an index page (and of ?format=json).
 type Page struct {
+	// Directory is the canonical prefix without a leading slash.
+	Directory string `json:"-"`
+	// Writable indicates whether actions can target this directory.
+	Writable     bool      `json:"-"`
 	Title        string    `json:"title"`
 	Description  string    `json:"description"`
 	NoIndex      bool      `json:"noindex"`
@@ -156,7 +180,12 @@ type DirEntry struct {
 // root-relative so that pages work under any host name. A non-nil session
 // marks the page as signed in and adds visibility flags to its rows.
 func BuildPage(site Site, version, prefix string, dirs []DirEntry, files []domain.Object, now time.Time, session *Session) Page {
+	canWrite := func(path string) bool {
+		return session != nil && session.Write && api.IsWithin(path, session.Prefix)
+	}
 	p := Page{
+		Directory:   prefix,
+		Writable:    canWrite(prefix),
 		Site:        site,
 		Path:        "/" + prefix,
 		Breadcrumbs: breadcrumbs(site, prefix),
@@ -172,7 +201,7 @@ func BuildPage(site Site, version, prefix string, dirs []DirEntry, files []domai
 		p.Parent = "/" + api.EscapePath(api.ParentPrefix(prefix))
 	}
 	for _, d := range dirs {
-		row := Dir{
+		row := Dir{Path: d.Path, Writable: canWrite(d.Path),
 			Title: d.Title, Description: d.Description,
 			Name:      api.BaseName(d.Path),
 			URL:       "/" + api.EscapePath(d.Path),
@@ -189,7 +218,7 @@ func BuildPage(site Site, version, prefix string, dirs []DirEntry, files []domai
 		if tags == nil {
 			tags = []string{}
 		}
-		p.Files = append(p.Files, File{
+		p.Files = append(p.Files, File{Path: o.Path, Writable: canWrite(o.Path),
 			Name:        api.BaseName(o.Path),
 			URL:         "/" + api.EscapePath(o.Path),
 			Title:       o.Title,

@@ -43,10 +43,11 @@ type Asset struct {
 
 // Theme holds parsed templates and assets.
 type Theme struct {
-	indexTmpl *template.Template
-	errorTmpl *template.Template
-	loginTmpl *template.Template
-	assets    map[string]*Asset
+	indexTmpl  *template.Template
+	manageTmpl *template.Template
+	errorTmpl  *template.Template
+	loginTmpl  *template.Template
+	assets     map[string]*Asset
 }
 
 // Load parses the embedded theme, overridden by files from dir if dir is not
@@ -106,6 +107,9 @@ func Load(dir string) (*Theme, error) {
 		return tmpl, nil
 	}
 	if t.indexTmpl, err = parse("index.html"); err != nil {
+		return nil, err
+	}
+	if t.manageTmpl, err = parse("manage.html"); err != nil {
 		return nil, err
 	}
 	if t.errorTmpl, err = parse("error.html"); err != nil {

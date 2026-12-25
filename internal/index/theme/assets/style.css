@@ -1,4 +1,4 @@
-/* Vela default theme. No JavaScript, no external resources; light and dark
+/* Vela default theme. No external resources; light and dark
    follow the operating system through prefers-color-scheme. */
 
 :root {
@@ -8,6 +8,7 @@
   --text: #1c1c1f;
   --muted: #6c6c72;
   --border: #e3e3de;
+  --border-strong: #85858c;
   --hover: #f2f2ee;
   --accent: #3653d3;
   --accent-soft: #e9edff;
@@ -33,6 +34,7 @@
     --text: #e7e7ea;
     --muted: #9b9ba3;
     --border: #2a2b30;
+    --border-strong: #74747d;
     --hover: #202125;
     --accent: #8fa3ff;
     --accent-soft: #232945;
@@ -254,3 +256,98 @@ footer.site a:hover, .signout button:hover { color: var(--text); text-decoration
   .entry > .link { position: static; }
   .flag::after { bottom: calc(100% - 6px); left: auto; right: 12px; max-width: calc(100% - 24px); white-space: normal; }
 }
+
+.toolbar, .selection, .notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.toolbar, .selection { justify-content: flex-end; }
+.toolbar a[aria-current] { font-weight: 600; }
+.notice, .table {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.notice { padding: 12px; }
+.button, .form input, .form select, .form textarea {
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 8px 16px;
+  font: inherit;
+  max-width: 100%;
+}
+.button { cursor: pointer; font-weight: 600; }
+.button:hover, .menu a:hover, .menu button:hover { background: var(--hover); }
+.button-primary, .button-primary:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--surface);
+}
+.form, .form label { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.form { max-width: 420px; gap: 16px; overflow-wrap: anywhere; }
+.form p { margin: 0; }
+h1 { font-size: 22px; overflow-wrap: anywhere; }
+.button:focus-visible, .form :focus-visible, .menu :focus-visible, .managed input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.managed {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "link meta action" "details details details";
+}
+.managed:has(input) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "check link meta" "check details details";
+}
+.managed input { grid-area: check; width: 24px; height: 24px; accent-color: var(--accent); }
+.managed:has(input:checked) { background: var(--accent-soft); }
+.managed:has(input:checked) :is(.details, .meta, .tag) { color: var(--text); }
+.menu { grid-area: action; position: relative; }
+.menu summary { cursor: pointer; display: grid; place-items: center; width: 32px; height: 32px; }
+.menu summary .icon { width: 16px; height: 16px; color: var(--text); }
+.menu > div {
+  position: absolute;
+  right: 0;
+  z-index: 2;
+  width: 200px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.menu a, .menu button {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.menu form { border-top: 1px solid var(--border); }
+.table { width: 100%; border-spacing: 0; overflow-wrap: anywhere; }
+.table :is(th, td) { text-align: left; padding: 12px; }
+.table td { border-top: 1px solid var(--border); }
+.table :is(th, td):nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .managed { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "link action" "details details" "meta meta"; }
+  .managed:has(input) { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "check link" "check details" "check meta"; }
+  .table, .table tbody, .table tr, .table td { display: block; }
+  .table thead { position: absolute; clip-path: inset(100%); }
+  .table td:nth-child(2) { text-align: left; }
+  .table td:not(:first-child) { border-top: 0; }
+}
+@media (pointer: coarse) {
+  .menu summary, .managed input { width: 40px; height: 40px; }
+}
+
+.drop-target, .crumbs a.drop-target { background: var(--accent-soft); color: var(--text); outline: 2px solid var(--accent); }
+.upload > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; overflow-wrap: anywhere; }
+.upload progress { max-width: 100%; accent-color: var(--accent); }

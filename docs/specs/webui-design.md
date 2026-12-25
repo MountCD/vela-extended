@@ -59,7 +59,7 @@ literals.
 | `--accent-soft` | `#e9edff` | `#232945` | Tags, selected rows |
 | `--k-*` | see `style.css` | see `style.css` | File kind icons only |
 | `--flag-symlink` | `#228be6` | `#4dabf7` | Symlink flag only |
-| `--border-strong` (reserved) | `#85858c` | `#74747d` | Edges of fields, checkboxes and secondary buttons |
+| `--border-strong` | `#85858c` | `#74747d` | Edges of fields, checkboxes and secondary buttons |
 | `--danger` (reserved) | `#c92a2a` | `#ff8787` | Irreversible actions, errors |
 | `--warning` (reserved) | `#a34a00` | `#ffc145` | A state that needs attention |
 | `--success` (reserved) | `#237032` | `#69db7c` | Confirmation of a finished action |
@@ -163,10 +163,12 @@ These exist in the default theme. Extend them; do not build parallels.
 | Error page | `.error` | Status, title, one sentence, one way back. Never reveals whether something exists |
 | Sign-in form | `.login` | One field, one button, nothing else |
 
-## 5. Reserved components
+## 5. Management components
 
-Each entry fixes the shape for a function that may come. Class names are part
-of the decision.
+The embedded theme implements buttons, forms, menus, selection, notices,
+the toolbar, tables and upload forms for writable sessions. The file page
+and server overview remain reserved. Permission checks run on the server.
+The management stylesheet changes the asset hash in the anonymous fixtures.
 
 ### Buttons: `.button`
 

@@ -1,14 +1,29 @@
 {{define "title"}}{{if .CustomTitle}}{{.Title}} · {{.Site.Title}}{{else}}{{if eq .Path "/"}}{{.Site.Title}}{{else}}{{.Path}} · {{.Site.Title}}{{end}}{{end}}{{end}}
 
 {{define "content"}}
-<nav class="crumbs" aria-label="Breadcrumbs">
+{{if .Session}}{{if .Session.Write}}
+<nav class="toolbar" aria-label="Sections"><a href="/_vela/directory?path={{.Session.Prefix}}" aria-current="page">Files</a><a href="/_vela/trash">Trash</a></nav>
+{{if .Session.Notice}}<div class="notice" role="status">{{.Session.Notice}}{{if .Session.Undo}}<form method="post" action="/_vela/trash/restore"><input type="hidden" name="csrf" value="{{.Session.CSRF}}"><input type="hidden" name="id" value="{{.Session.Undo}}"><button class="button">Undo</button></form>{{end}}</div>{{end}}
+{{end}}{{end}}<nav class="crumbs" aria-label="Breadcrumbs">
   {{- range $i, $c := .Breadcrumbs}}
   {{- if $i}}<span class="sep" aria-hidden="true">/</span>{{end}}
   {{if $c.URL}}<a href="{{$c.URL}}">{{$c.Name}}</a>{{else}}<span>{{$c.Name}}</span>{{end}}
   {{- end}}
 </nav>
 {{if .Description}}<p class="description">{{.Description}}</p>
-{{end}}{{if or .Dirs .Files}}
+{{end}}{{if .Writable}}
+<script type="module" src="{{asset "drag-drop.js"}}"></script>
+<div class="toolbar">
+{{if .Session.Select}}<button class="button" form="bulk" name="action" value="all">Select all</button><a class="button" href="?path={{.Directory}}">Cancel</a>
+{{else}}{{if or .Dirs .Files}}<a class="button" href="?path={{.Directory}}&amp;select=1">Select</a>{{end}}
+<a class="button" href="/_vela/directory?new=1&amp;path={{.Directory}}">New directory</a>
+<a class="button button-primary" href="/_vela/upload?directory={{.Directory}}">Upload</a>{{end}}
+</div>
+<form id="bulk" method="post" action="/_vela/bulk" data-directory="{{.Directory}}" data-visibility="{{.Session.Visibility}}" data-prefix="{{.Session.Prefix}}">
+<input type="hidden" name="csrf" value="{{.Session.CSRF}}">
+<input type="hidden" name="directory" value="{{.Directory}}">
+</form>
+{{end}}{{if or .Dirs .Files (and .Writable .Parent)}}
 <ul class="entries">
   {{- if .Parent}}
   <li class="entry parent">
@@ -16,20 +31,35 @@
   </li>
   {{- end}}
   {{- range .Dirs}}
-  <li class="entry dir">
-    {{if .Flags}}<span class="link">{{template "dir-link" .}}{{range .Flags}}{{flagIcon .}}{{end}}</span>{{else}}{{template "dir-link" .}}{{end}}
+  <li class="entry dir{{if .Writable}} managed" data-path="{{.Path}}{{end}}">
+{{if .Writable}}{{if $.Session.Select}}    <input type="checkbox" {{if $.Session.All}}checked{{end}} name="selected" value="{{.Path}}" form="bulk" aria-label="Select {{.Name}}">
+{{end}}{{end}}    {{if .Flags}}<span class="link">{{template "dir-link" .}}{{range .Flags}}{{flagIcon .}}{{end}}</span>{{else}}{{template "dir-link" .}}{{end}}
     {{- if or .Title .Description}}
     <div class="details">{{with .Title}}<span class="title">{{.}}</span>{{end}}{{with .Description}}<span class="desc">{{.}}</span>{{end}}</div>
     {{- end}}
     <span class="meta">
       <span class="count">{{.Count}} {{if $.PolicyCounts}}{{if eq .Count 1}}entry{{else}}entries{{end}}{{else}}{{if eq .Count 1}}file{{else}}files{{end}}{{end}}</span>
       <time datetime="{{iso .UpdatedAt}}">{{date .UpdatedAt}}</time>
-    </span>
+    </span>{{if .Writable}}{{if not $.Session.Select}}
+    <details class="menu"><summary aria-label="Actions for {{.Name}}">{{icon "actions"}}</summary>
+      <div>
+        <a href="/_vela/rename?path={{.Path}}">Rename</a>
+        <a href="/_vela/move?path={{.Path}}">Move</a>
+        <a href="/_vela/directory/edit?path={{.Path}}">Edit directory</a>
+        <a href="/_vela/visibility?path={{.Path}}">Change visibility</a>
+        <form action="/_vela/trash/delete" method="post">
+          <input type="hidden" name="csrf" value="{{$.Session.CSRF}}">
+          <input type="hidden" name="path" value="{{.Path}}">
+          <button>Move to trash</button>
+        </form>
+      </div>
+    </details>{{end}}{{end}}
   </li>
   {{- end}}
   {{- range .Files}}
-  <li class="entry file kind-{{.Kind}}">
-    {{if .Flags}}<span class="link">{{template "file-link" .}}{{range .Flags}}{{flagIcon .}}{{end}}</span>{{else}}{{template "file-link" .}}{{end}}
+  <li class="entry file kind-{{.Kind}}{{if .Writable}} managed" data-path="{{.Path}}{{end}}">
+{{if .Writable}}{{if $.Session.Select}}    <input type="checkbox" {{if $.Session.All}}checked{{end}} name="selected" value="{{.Path}}" form="bulk" aria-label="Select {{.Name}}">
+{{end}}{{end}}    {{if .Flags}}<span class="link">{{template "file-link" .}}{{range .Flags}}{{flagIcon .}}{{end}}</span>{{else}}{{template "file-link" .}}{{end}}
     {{- if or .Title .Description .Tags}}
     <div class="details">
       {{- with .Title}}<span class="title">{{.}}</span>{{end}}
@@ -40,13 +70,33 @@
     <span class="meta">
       <span class="size" title="{{.Size}} bytes">{{.HumanSize}}</span>
       <time datetime="{{iso .UpdatedAt}}">{{date .UpdatedAt}}</time>
-    </span>
+    </span>{{if .Writable}}{{if not $.Session.Select}}
+    <details class="menu"><summary aria-label="Actions for {{.Name}}">{{icon "actions"}}</summary>
+      <div>
+        {{if .HumanSize}}<a href="{{.URL}}" download>Download</a>{{end}}
+        <a href="/_vela/rename?path={{.Path}}">Rename</a>
+        <a href="/_vela/move?path={{.Path}}">Move</a>
+        {{if .HumanSize}}<a href="/_vela/metadata?path={{.Path}}">Edit metadata</a>{{else}}<a href="/_vela/directory/edit?path={{.Path}}">Edit directory</a>{{end}}
+        <a href="/_vela/visibility?path={{.Path}}">Change visibility</a>
+        <form action="/_vela/trash/delete" method="post">
+          <input type="hidden" name="csrf" value="{{$.Session.CSRF}}">
+          <input type="hidden" name="path" value="{{.Path}}">
+          <button>Move to trash</button>
+        </form>
+      </div>
+    </details>{{end}}{{end}}
   </li>
   {{- end}}
-</ul>
+</ul>{{if .Writable}}{{if not (or .Dirs .Files)}}<p class="empty">This directory is empty.</p>{{end}}{{end}}
 {{else}}
 <p class="empty">Nothing here yet.</p>
-{{end}}
+{{end}}{{if .Writable}}{{if .Session.Select}}
+<div class="selection">
+<button class="button" form="bulk" name="action" value="move">Move</button>
+<button class="button" form="bulk" name="action" value="metadata">Metadata</button>
+<button class="button" form="bulk" name="action" value="visibility">Visibility</button>
+<button class="button" form="bulk" name="action" value="trash">Move to trash</button>
+</div>{{end}}{{end}}
 {{end}}
 
 {{define "dir-link"}}<a href="{{.URL}}">{{icon "folder"}}<span class="name">{{.Name}}/</span></a>{{end}}
