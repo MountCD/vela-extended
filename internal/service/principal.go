@@ -4,8 +4,11 @@ import (
 	"go.xchunk.org/vela/api"
 )
 
-// Principal is the authenticated API key on whose behalf an operation runs.
+// Principal is the authenticated identity on whose behalf an operation runs.
 type Principal struct {
+	UserID string
+	Home   string
+	Grants []Grant
 	KeyID  string
 	Name   string
 	Scope  api.Scope

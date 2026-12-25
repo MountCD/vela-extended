@@ -30,6 +30,21 @@ func (s *Service) IndexFor(ctx context.Context, rawPrefix string, viewer *Princi
 	if err != nil {
 		return IndexListing{}, notFoundf("not found")
 	}
+	if viewer != nil && viewer.UserID != "" {
+		scoped := viewer.ForPath(prefix)
+		viewer = &scoped
+		if prefix == scoped.Prefix {
+			listing, err := s.sessionIndex(ctx, prefix, scoped.Prefix)
+			if isNotFound(err) {
+				view, err := s.directoryPolicies(ctx)
+				if err != nil {
+					return IndexListing{}, err
+				}
+				return IndexListing{Prefix: prefix, Policies: sessionPolicies{DirPolicies: view, prefix: prefix}}, nil
+			}
+			return listing, err
+		}
+	}
 	if viewer != nil && (api.IsWithin(prefix, viewer.Prefix) || api.IsWithin(viewer.Prefix, prefix)) {
 		return s.sessionIndex(ctx, prefix, viewer.Prefix)
 	}
@@ -60,6 +75,13 @@ func (s *Service) ResolvePublicFor(ctx context.Context, rawPath string, viewer *
 	path, err := api.CleanObjectPath(rawPath)
 	if err != nil {
 		return PublicResult{}, notFoundf("not found")
+	}
+	if viewer.UserID != "" {
+		scoped := viewer.ForPath(path)
+		if !api.IsWithin(path, scoped.Prefix) {
+			scoped = viewer.ForPath(path + "/")
+		}
+		viewer = &scoped
 	}
 	k, dir := viewer.Prefix, path+"/"
 	inside := api.IsWithin(path, k)

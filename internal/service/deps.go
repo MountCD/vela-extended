@@ -11,6 +11,11 @@ import (
 
 // Reader is the read side of the repository.
 type Reader interface {
+	Account(ctx context.Context, issuer, subject string) (domain.Account, error)
+	AccountByName(ctx context.Context, name string) (domain.Account, error)
+	SpaceFor(ctx context.Context, path string) (domain.Space, error)
+	Grants(ctx context.Context, id string) ([]domain.Grant, error)
+
 	DirPoliciesVersion(ctx context.Context) (int64, error)
 	DirPolicies(ctx context.Context) ([]api.DirPolicy, error)
 	DirPolicyByPrefix(ctx context.Context, prefix string) (api.DirPolicy, error)
@@ -49,6 +54,11 @@ type Reader interface {
 // Writer is a write transaction; it can also read its own uncommitted state.
 type Writer interface {
 	Reader
+
+	PutAccount(ctx context.Context, a domain.Account) error
+	InsertSpace(ctx context.Context, space domain.Space) error
+	SetGrant(ctx context.Context, id string, grant domain.Grant) error
+	MoveGrants(ctx context.Context, from, to string) error
 
 	PutDirPolicy(ctx context.Context, p api.DirPolicy) error
 	DeleteDirPolicy(ctx context.Context, prefix string) error

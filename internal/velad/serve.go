@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -98,7 +100,22 @@ func serve(ctx context.Context, cfg *config.Config, env Env) error {
 			log.Warn("web session cookie is sent without Secure; use VELA_WEB_INSECURE_COOKIE only for plain-HTTP development")
 		}
 	}
+	var provider *server.OIDC
+	if cfg.WebAuthMode == "oidc" {
+		secret, err := os.ReadFile(cfg.OIDCSecretFile)
+		if err != nil {
+			return fmt.Errorf("read OIDC client secret: %w", err)
+		}
+		if strings.TrimSpace(string(secret)) == "" {
+			return errors.New("empty OIDC client secret")
+		}
+		provider, err = server.NewOIDC(ctx, cfg.OIDCIssuer, cfg.OIDCClientID, strings.TrimSpace(string(secret)), cfg.PublicURL)
+		if err != nil {
+			return fmt.Errorf("initialize OIDC: %w", err)
+		}
+	}
 	srv := server.New(svc, theme, log, server.Options{
+		OIDC:           provider,
 		PublicURL:      cfg.PublicURL,
 		SiteTitle:      cfg.SiteTitle,
 		AccelPrefix:    cfg.AccelPrefix,

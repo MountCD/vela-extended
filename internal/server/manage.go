@@ -42,6 +42,30 @@ func (s *Server) managementSession(r *http.Request, p *service.Principal) *index
 
 func (s *Server) manage(w http.ResponseWriter, r *http.Request, action string) {
 	p := s.session(r)
+	if p != nil && p.UserID != "" {
+		subject := r.URL.Query().Get("path")
+		if subject == "" {
+			subject = r.URL.Query().Get("directory")
+		}
+		if r.Method == http.MethodPost && action != "upload" {
+			r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+			if !s.sameOrigin(r) || r.ParseForm() != nil {
+				http.Error(w, "Invalid form", http.StatusForbidden)
+				return
+			}
+			subject = r.PostForm.Get("path")
+			if subject == "" {
+				subject = r.PostForm.Get("directory")
+			}
+			if selected := r.PostForm["selected"]; len(selected) > 0 {
+				subject = selected[0]
+			}
+		}
+		if subject != "" {
+			scoped := p.ForPath(subject)
+			p = &scoped
+		}
+	}
 	view := s.managementSession(r, p)
 	s.htmlHeaders(w.Header(), true)
 	if view == nil || !view.Write {
@@ -49,7 +73,7 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request, action string) {
 		return
 	}
 	if r.Method == http.MethodPost && action == "trash" {
-		http.Error(w, "Method not allowed", 405)
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	if r.Method == http.MethodPost && action == "upload" {
@@ -73,11 +97,11 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request, action string) {
 	if action == "bulk" {
 		action = values.Get("action")
 		if action == "all" {
-			http.Redirect(w, r, folderURL(values.Get("directory"))+"&select=1&all=1", 303)
+			http.Redirect(w, r, folderURL(values.Get("directory"))+"&select=1&all=1", http.StatusSeeOther) // #nosec G710 -- local path with escaped query and validated segments.
 			return
 		}
 		if len(selected) == 0 || (action != "move" && action != "metadata" && action != "visibility" && action != "trash") {
-			http.Error(w, "Select files or directories first.", 400)
+			http.Error(w, "Select files or directories first.", http.StatusBadRequest)
 			return
 		}
 		if action == "trash" {
@@ -125,12 +149,12 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request, action string) {
 			if undo != "" {
 				result = "trashed"
 			}
-			http.Redirect(w, r, folderURL(dest)+"&result="+result+"&undo="+url.QueryEscape(undo), 303)
+			http.Redirect(w, r, folderURL(dest)+"&result="+result+"&undo="+url.QueryEscape(undo), http.StatusSeeOther) // #nosec G710 -- local path with escaped query and validated segments.
 			return
 		}
 		page.Error = "The operation failed. Check the destination, permissions and current file versions."
 		if action == "trash/delete" {
-			http.Error(w, page.Error, 409)
+			http.Error(w, page.Error, http.StatusConflict)
 			return
 		}
 	}
@@ -154,7 +178,7 @@ func (s *Server) renderFolder(w http.ResponseWriter, r *http.Request, directory 
 		if len(query) > 0 {
 			target += "?" + query.Encode()
 		}
-		http.Redirect(w, r, target, http.StatusSeeOther)
+		http.Redirect(w, r, target, http.StatusSeeOther) // #nosec G710 -- local path with escaped query and validated segments.
 		return
 	}
 	if err != nil && !errors.Is(err, service.ErrNotFound) {
@@ -370,12 +394,12 @@ type uploadResult struct {
 
 func (s *Server) webUpload(w http.ResponseWriter, r *http.Request, p service.Principal, view *index.Session) {
 	if !s.sameOrigin(r) {
-		http.Error(w, "Invalid origin", 403)
+		http.Error(w, "Invalid origin", http.StatusForbidden)
 		return
 	}
 	reader, err := r.MultipartReader()
 	if err != nil {
-		http.Error(w, "Invalid upload", 400)
+		http.Error(w, "Invalid upload", http.StatusBadRequest)
 		return
 	}
 	fields := url.Values{}
@@ -388,35 +412,36 @@ func (s *Server) webUpload(w http.ResponseWriter, r *http.Request, p service.Pri
 			break
 		}
 		if err != nil {
-			http.Error(w, "Incomplete upload", 400)
+			http.Error(w, "Incomplete upload", http.StatusBadRequest)
 			return
 		}
 		if part.FormName() != "file" {
 			data, err := io.ReadAll(io.LimitReader(part, 8193))
 			if err != nil || len(data) > 8192 || len(results) > 0 {
-				http.Error(w, "Invalid form", 400)
+				http.Error(w, "Invalid form", http.StatusBadRequest)
 				return
 			}
 			fields.Set(part.FormName(), string(data))
 			continue
 		}
 		if !s.validWebPost(r, fields.Get("csrf")) {
-			http.Error(w, "Invalid form", 403)
+			http.Error(w, "Invalid form", http.StatusForbidden)
 			return
 		}
 		directory, err = api.CleanPrefix(fields.Get("directory"))
-		if err != nil || !api.IsWithin(directory, p.Prefix) {
-			http.Error(w, "Invalid directory", 400)
+		p = p.ForPath(directory)
+		if err != nil || !p.Scope.Allows(api.ScopeRW) || !api.IsWithin(directory, p.Prefix) {
+			http.Error(w, "Invalid directory", http.StatusBadRequest)
 			return
 		}
 		visibility, err := api.ParseVisibility(fields.Get("visibility"))
 		if err != nil {
-			http.Error(w, "Invalid visibility", 400)
+			http.Error(w, "Invalid visibility", http.StatusBadRequest)
 			return
 		}
 		name := part.FileName()
 		if name == "" || len(results) >= 1000 {
-			http.Error(w, "Invalid file", 400)
+			http.Error(w, "Invalid file", http.StatusBadRequest)
 			return
 		}
 		_, _, err = s.svc.Upload(r.Context(), p, service.UploadInput{Path: directory + name, Body: part, ContentLength: -1, Visibility: &visibility, IfNoneMatch: true})
@@ -427,7 +452,7 @@ func (s *Server) webUpload(w http.ResponseWriter, r *http.Request, p service.Pri
 		results = append(results, result)
 	}
 	if len(results) == 0 {
-		http.Error(w, "Select a file.", 400)
+		http.Error(w, "Select a file.", http.StatusBadRequest)
 		return
 	}
 	if r.Header.Get("Accept") == "application/json" {
@@ -442,7 +467,7 @@ func (s *Server) webUpload(w http.ResponseWriter, r *http.Request, p service.Pri
 		}
 	}
 	if len(failures) == 0 {
-		http.Redirect(w, r, "/"+api.EscapePath(directory)+"?result=saved", 303)
+		http.Redirect(w, r, "/"+api.EscapePath(directory)+"?result=saved", http.StatusSeeOther)
 		return
 	}
 	page := index.ManagePage{Page: index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view), Action: "upload", Error: "Failed: " + strings.Join(failures, ", ")}

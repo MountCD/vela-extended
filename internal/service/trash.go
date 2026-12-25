@@ -90,6 +90,9 @@ func (s *Service) Delete(ctx context.Context, p Principal, dp DeleteParams) (api
 			}
 		}
 		for _, o := range objs {
+			if err := checkWrite(ctx, w, p, o.Path); err != nil {
+				return err
+			}
 			if dp.Purge {
 				if err := w.DeleteObject(ctx, o.ID); err != nil {
 					return err
@@ -244,6 +247,9 @@ func (s *Service) restoreEntry(ctx context.Context, w Writer, p Principal, e dom
 	o := e.Object
 	if target != "" {
 		o.Path = target
+	}
+	if err := protectObject(ctx, w, p, &o, e.Object.Path); err != nil {
+		return domain.Object{}, err
 	}
 	if err := s.clearTarget(ctx, w, p, o.Path, overwrite, now); err != nil {
 		return domain.Object{}, err

@@ -104,6 +104,13 @@ func (s *Service) CreateLink(ctx context.Context, p Principal, req api.CreateLin
 		if !targetVisibleTo(o, p.Prefix) {
 			return notFoundf("%s is a broken symlink", path)
 		}
+		private, err := personalObject(ctx, w, o)
+		if err != nil {
+			return err
+		}
+		if private {
+			return newErr(ErrForbidden, nil, "personal files cannot be signed")
+		}
 		key, err := s.activeSigningKey(ctx, w, now)
 		if err != nil {
 			return err
@@ -256,6 +263,13 @@ func (s *Service) ResolveLink(ctx context.Context, linkID, expParam, sig string)
 	// Visibility does not matter for a signed link, but a symlink must still
 	// lead to a live, unexpired file.
 	if !o.LiveAt(now) {
+		return Content{}, notFoundf("link not found")
+	}
+	private, err := personalObject(ctx, s.store, o)
+	if err != nil {
+		return Content{}, err
+	}
+	if private {
 		return Content{}, notFoundf("link not found")
 	}
 	c := s.content(o)

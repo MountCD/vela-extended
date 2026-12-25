@@ -76,10 +76,10 @@ func (s *Service) moveOne(ctx context.Context, w Writer, p Principal, req api.Mo
 	if err != nil {
 		return api.MoveResponse{}, pathError(err)
 	}
-	if err := p.checkPath(from); err != nil {
+	if err := p.ForPath(from).checkPath(from); err != nil {
 		return api.MoveResponse{}, err
 	}
-	if err := p.checkPath(to); err != nil {
+	if err := p.ForPath(to).checkPath(to); err != nil {
 		return api.MoveResponse{}, err
 	}
 	if from == to {
@@ -100,7 +100,13 @@ func (s *Service) moveOne(ctx context.Context, w Writer, p Principal, req api.Mo
 	if err := checkConflicts(ctx, w, to, map[string]bool{from: true}); err != nil {
 		return api.MoveResponse{}, err
 	}
+	if err := checkWrite(ctx, w, p, from); err != nil {
+		return api.MoveResponse{}, err
+	}
 	o.Path = to
+	if err := protectObject(ctx, w, p, &o, from); err != nil {
+		return api.MoveResponse{}, err
+	}
 	o.UpdatedAt = now
 	o.Revision++
 	return api.MoveResponse{Moved: 1}, w.UpdateObject(ctx, o)
@@ -124,15 +130,32 @@ func (s *Service) moveTree(ctx context.Context, w Writer, p Principal, req api.M
 	if api.IsWithin(to, from) {
 		return api.MoveResponse{}, invalidf("cannot move %s into itself (%s)", from, to)
 	}
-	if err := p.checkPath(from); err != nil {
+	if err := p.ForPath(from).checkPath(from); err != nil {
 		return api.MoveResponse{}, err
 	}
-	if err := p.checkPath(to); err != nil {
+	if err := p.ForPath(to).checkPath(to); err != nil {
 		return api.MoveResponse{}, err
 	}
 
 	now := s.now()
 	out := api.MoveResponse{}
+	if err := checkWrite(ctx, w, p, from); err != nil {
+		return api.MoveResponse{}, err
+	}
+	if err := checkWrite(ctx, w, p, to); err != nil {
+		return api.MoveResponse{}, err
+	}
+	origin, err := spaceAt(ctx, w, from)
+	if err != nil {
+		return api.MoveResponse{}, err
+	}
+	dest, err := spaceAt(ctx, w, to)
+	if err != nil {
+		return api.MoveResponse{}, err
+	}
+	if origin.Prefix == from || (to != "" && dest.Prefix == to) || (p.UserID != "" && p.ForPath(from).Prefix == from) {
+		return api.MoveResponse{}, invalidf("cannot relocate a space or share root")
+	}
 	objs, err := w.ObjectsUnder(ctx, from)
 	if err != nil {
 		return api.MoveResponse{}, err
@@ -201,6 +224,12 @@ func (s *Service) moveTree(ctx context.Context, w Writer, p Principal, req api.M
 			}
 			return api.MoveResponse{}, pathError(err)
 		}
+		if err := checkWrite(ctx, w, p, o.Path); err != nil {
+			return api.MoveResponse{}, err
+		}
+		if err := checkWrite(ctx, w, p, np); err != nil {
+			return api.MoveResponse{}, err
+		}
 		targets[i] = np
 		if !moving[np] {
 			if _, err := w.ObjectByPath(ctx, np); err == nil {
@@ -247,6 +276,9 @@ func (s *Service) moveTree(ctx context.Context, w Writer, p Principal, req api.M
 	}
 	for i, o := range objs {
 		o.Path = targets[i]
+		if err := protectObject(ctx, w, p, &o, from); err != nil {
+			return api.MoveResponse{}, err
+		}
 		o.UpdatedAt = now
 		o.Revision++
 		if err := w.UpdateObject(ctx, o); err != nil {
@@ -272,6 +304,11 @@ func (s *Service) moveTree(ctx context.Context, w Writer, p Principal, req api.M
 		rule.Revision++
 		rule.UpdatedAt = now
 		if err := w.PutDirPolicy(ctx, rule); err != nil {
+			return api.MoveResponse{}, err
+		}
+	}
+	if origin.Prefix != "" && origin.Prefix == dest.Prefix {
+		if err := w.MoveGrants(ctx, from, to); err != nil {
 			return api.MoveResponse{}, err
 		}
 	}

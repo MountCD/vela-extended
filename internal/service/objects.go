@@ -338,6 +338,9 @@ func (s *Service) Create(ctx context.Context, p Principal, req api.CreateObjectR
 	if req.Tags == nil {
 		m.tags = nil
 	}
+	if p.UserID != "" && req.Visibility == "" {
+		req.Visibility = api.Private
+	}
 	if req.Visibility != "" {
 		m.visibility = &req.Visibility
 	}
@@ -363,6 +366,9 @@ func (s *Service) Create(ctx context.Context, p Principal, req api.CreateObjectR
 	o := s.newObjectFrom(path, b, &m, now)
 	err = s.store.Update(ctx, func(w Writer) error {
 		if err := s.checkFree(ctx, w, path); err != nil {
+			return err
+		}
+		if err := protectObject(ctx, w, p, &o, ""); err != nil {
 			return err
 		}
 		return w.InsertObject(ctx, o)
@@ -461,8 +467,15 @@ func (s *Service) Upload(ctx context.Context, p Principal, in UploadInput) (api.
 			return err
 		}
 		if existing == nil {
+			if p.UserID != "" && m.visibility == nil {
+				private := api.Private
+				m.visibility = &private
+			}
 			result = s.newObjectFrom(path, b, &m, now)
 			created = true
+			if err := protectObject(ctx, w, p, &result, ""); err != nil {
+				return err
+			}
 			return w.InsertObject(ctx, result)
 		}
 		o := *existing
@@ -478,6 +491,9 @@ func (s *Service) Upload(ctx context.Context, p Principal, in UploadInput) (api.
 		}
 		o.UpdatedAt = now
 		o.Revision++
+		if err := protectObject(ctx, w, p, &o, ""); err != nil {
+			return err
+		}
 		result = o
 		return w.UpdateObject(ctx, o)
 	})
@@ -588,6 +604,9 @@ func (s *Service) Patch(ctx context.Context, p Principal, rawPath string, patch 
 				return nil
 			}
 			s.applyPatch(&o, patch, m, sniff, now)
+			if err := protectObject(ctx, w, p, &o, ""); err != nil {
+				return err
+			}
 			result = o
 			return w.UpdateObject(ctx, o)
 		})

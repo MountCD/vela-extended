@@ -24,6 +24,18 @@ const indexCSP = "default-src 'self'; style-src 'self'; img-src 'self' data:; ba
 func (s *Server) servePublic(w http.ResponseWriter, r *http.Request) {
 	ri := info(r)
 	if s.opts.WebAuth {
+		if s.opts.OIDC != nil {
+			switch r.URL.Path {
+			case loginPath, "/_vela/auth/login":
+				ri.route = "oidc-login"
+				s.oidcLogin(w, r)
+				return
+			case callbackPath:
+				ri.route = "oidc-callback"
+				s.oidcCallback(w, r)
+				return
+			}
+		}
 		action := strings.TrimPrefix(r.URL.Path, "/_vela/")
 		if _, ok := managementRoutes[action]; ok && s.opts.WebWrite && strings.HasPrefix(r.URL.Path, "/_vela/") {
 			ri.route = "web-management"
@@ -96,6 +108,10 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	for _, d := range listing.Dirs {
 		dirs = append(dirs, index.DirEntry{Path: d.Path, Count: d.Count, UpdatedAt: d.UpdatedAt, Title: d.Title, Description: d.Description,
 			Hidden: d.Hidden, IndexOff: d.IndexOff})
+	}
+	if viewer != nil {
+		scoped := viewer.ForPath(prefix)
+		viewer = &scoped
 	}
 	page := index.BuildPage(s.site(), s.opts.Version, listing.Prefix, dirs, listing.Files, s.opts.Clock.Now(), s.managementSession(r, viewer))
 	page.ApplyPolicies(listing.Policies)
