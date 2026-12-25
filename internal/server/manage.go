@@ -49,7 +49,7 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request, action string) {
 		return
 	}
 	if r.Method == http.MethodPost && action == "trash" {
-		http.Error(w, "Method not allowed", 405)
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	if r.Method == http.MethodPost && action == "upload" {
@@ -73,7 +73,8 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request, action string) {
 	if action == "bulk" {
 		action = values.Get("action")
 		if action == "all" {
-			http.Redirect(w, r, folderURL(values.Get("directory"))+"&select=1&all=1", 303)
+			// #nosec G710 -- local path with escaped query and validated segments.
+			http.Redirect(w, r, folderURL(values.Get("directory"))+"&select=1&all=1", http.StatusSeeOther)
 			return
 		}
 		if len(selected) == 0 || (action != "move" && action != "metadata" && action != "visibility" && action != "trash") {
@@ -125,12 +126,13 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request, action string) {
 			if undo != "" {
 				result = "trashed"
 			}
-			http.Redirect(w, r, folderURL(dest)+"&result="+result+"&undo="+url.QueryEscape(undo), 303)
+			// #nosec G710 -- local path with escaped query and validated segments.
+			http.Redirect(w, r, folderURL(dest)+"&result="+result+"&undo="+url.QueryEscape(undo), http.StatusSeeOther)
 			return
 		}
 		page.Error = "The operation failed. Check the destination, permissions and current file versions."
 		if action == "trash/delete" {
-			http.Error(w, page.Error, 409)
+			http.Error(w, page.Error, http.StatusConflict)
 			return
 		}
 	}
@@ -154,6 +156,7 @@ func (s *Server) renderFolder(w http.ResponseWriter, r *http.Request, directory 
 		if len(query) > 0 {
 			target += "?" + query.Encode()
 		}
+		// #nosec G710 -- local path with escaped query and validated segments.
 		http.Redirect(w, r, target, http.StatusSeeOther)
 		return
 	}
@@ -370,7 +373,7 @@ type uploadResult struct {
 
 func (s *Server) webUpload(w http.ResponseWriter, r *http.Request, p service.Principal, view *index.Session) {
 	if !s.sameOrigin(r) {
-		http.Error(w, "Invalid origin", 403)
+		http.Error(w, "Invalid origin", http.StatusForbidden)
 		return
 	}
 	reader, err := r.MultipartReader()
@@ -401,7 +404,7 @@ func (s *Server) webUpload(w http.ResponseWriter, r *http.Request, p service.Pri
 			continue
 		}
 		if !s.validWebPost(r, fields.Get("csrf")) {
-			http.Error(w, "Invalid form", 403)
+			http.Error(w, "Invalid form", http.StatusForbidden)
 			return
 		}
 		directory, err = api.CleanPrefix(fields.Get("directory"))
@@ -442,7 +445,8 @@ func (s *Server) webUpload(w http.ResponseWriter, r *http.Request, p service.Pri
 		}
 	}
 	if len(failures) == 0 {
-		http.Redirect(w, r, "/"+api.EscapePath(directory)+"?result=saved", 303)
+		// #nosec G710 -- local path with escaped query and validated segments.
+		http.Redirect(w, r, "/"+api.EscapePath(directory)+"?result=saved", http.StatusSeeOther)
 		return
 	}
 	page := index.ManagePage{Page: index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view), Action: "upload", Error: "Failed: " + strings.Join(failures, ", ")}
