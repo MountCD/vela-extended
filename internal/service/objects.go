@@ -528,33 +528,10 @@ func (s *Service) Patch(ctx context.Context, p Principal, rawPath string, patch 
 	if err := p.checkPath(path); err != nil {
 		return api.Object{}, err
 	}
-	m := metaInput{expires: patch.ExpiresAt}
-	if patch.Visibility.HasValue() {
-		m.visibility = &patch.Visibility.Value
-	}
-	if patch.Title.HasValue() {
-		m.title = &patch.Title.Value
-	}
-	if patch.Description.HasValue() {
-		m.description = &patch.Description.Value
-	}
-	if patch.Tags.HasValue() {
-		tags := patch.Tags.Value
-		if tags == nil {
-			tags = []string{}
-		}
-		m.tags = &tags
-	}
-	if patch.Disposition.HasValue() {
-		m.disposition = &patch.Disposition.Value
-	}
-	if patch.ContentType.HasValue() {
-		m.contentType, m.exactType = patch.ContentType.Value, true
-	}
-	if err := s.validateMeta(&m); err != nil {
+	m, err := s.patchMeta(patch)
+	if err != nil {
 		return api.Object{}, err
 	}
-
 	// Metadata detection may make a network request. Bound the entire reset,
 	// including retries, and never hold SQLite's writer while reading a blob.
 	if patch.ContentType.Null {
@@ -610,32 +587,7 @@ func (s *Service) Patch(ctx context.Context, p Principal, rawPath string, patch 
 				result = o
 				return nil
 			}
-			m.apply(&o)
-			// null resets a field to its default (RFC 7396 semantics as defined
-			// for this resource in spec section 10.4).
-			if patch.Visibility.Null {
-				o.Visibility = s.opts.DefaultVisibility
-			}
-			if patch.Title.Null {
-				o.Title = ""
-			}
-			if patch.Description.Null {
-				o.Description = ""
-			}
-			if patch.Tags.Null {
-				o.Tags = []string{}
-			}
-			if patch.Disposition.Null {
-				o.Disposition = api.Inline
-			}
-			switch {
-			case m.contentType != "":
-				o.ContentType = m.contentType
-			case patch.ContentType.Null:
-				o.ContentType = mimetype.Detect(o.Path, sniff)
-			}
-			o.UpdatedAt = now
-			o.Revision++
+			s.applyPatch(&o, patch, m, sniff, now)
 			result = o
 			return w.UpdateObject(ctx, o)
 		})
@@ -647,6 +599,66 @@ func (s *Service) Patch(ctx context.Context, p Principal, rawPath string, patch 
 		}
 		return s.objectDTO(result, p.Prefix, now), nil
 	}
+}
+
+func (s *Service) patchMeta(patch api.ObjectPatch) (metaInput, error) {
+	m := metaInput{expires: patch.ExpiresAt}
+	if patch.Visibility.HasValue() {
+		m.visibility = &patch.Visibility.Value
+	}
+	if patch.Title.HasValue() {
+		m.title = &patch.Title.Value
+	}
+	if patch.Description.HasValue() {
+		m.description = &patch.Description.Value
+	}
+	if patch.Tags.HasValue() {
+		tags := patch.Tags.Value
+		if tags == nil {
+			tags = []string{}
+		}
+		m.tags = &tags
+	}
+	if patch.Disposition.HasValue() {
+		m.disposition = &patch.Disposition.Value
+	}
+	if patch.ContentType.HasValue() {
+		m.contentType, m.exactType = patch.ContentType.Value, true
+	}
+	if err := s.validateMeta(&m); err != nil {
+		return metaInput{}, err
+	}
+
+	return m, nil
+}
+
+func (s *Service) applyPatch(o *domain.Object, patch api.ObjectPatch, m metaInput, sniff []byte, now time.Time) {
+	m.apply(o)
+	// null resets a field to its default (RFC 7396 semantics as defined
+	// for this resource in spec section 10.4).
+	if patch.Visibility.Null {
+		o.Visibility = s.opts.DefaultVisibility
+	}
+	if patch.Title.Null {
+		o.Title = ""
+	}
+	if patch.Description.Null {
+		o.Description = ""
+	}
+	if patch.Tags.Null {
+		o.Tags = []string{}
+	}
+	if patch.Disposition.Null {
+		o.Disposition = api.Inline
+	}
+	switch {
+	case m.contentType != "":
+		o.ContentType = m.contentType
+	case patch.ContentType.Null:
+		o.ContentType = mimetype.Detect(o.Path, sniff)
+	}
+	o.UpdatedAt = now
+	o.Revision++
 }
 
 func (s *Service) sniffBlob(ctx context.Context, id string, size int64) ([]byte, error) {
