@@ -111,3 +111,10 @@ dev: build ## Run velad locally in direct mode and print an admin key
 
 clean: ## Remove build output and development data
 	rm -rf bin dist $(DEV_DATA)
+
+.PHONY: build-auth docker-auth
+build-auth:
+	CGO_ENABLED=0 go build -trimpath -o bin/vela-auth ./cmd/vela-auth
+
+docker-auth:
+	docker build -f Dockerfile.auth -t vela-auth:local .
