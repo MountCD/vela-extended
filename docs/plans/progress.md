@@ -8,7 +8,7 @@ entry below. Sessions of the final review end with `done`.
 
 | Stage | Status | Commits | Review |
 | --- | --- | --- | --- |
-| 00.1 Green baseline | open | | |
+| 00.1 Green baseline | blocked | 08e257b–d432507 | |
 | 00.2 Browser test harness | open | | |
 | 00 plan review | open | | |
 | 01.1 Authority and pipeline | open | | |
@@ -63,11 +63,20 @@ entry below. Sessions of the final review end with `done`.
 
 ## Blocked
 
-None.
+- 00.1.4 — Docker socket missing. Run the remaining checks on a host with
+  Docker or restore the local daemon. Failed: test-e2e (23.0 s),
+  validate-examples (0.4 s), docker-auth (1.8 s). Interrupted test-s3
+  during dependency downloads because scripts/test-s3.sh:26 requires Docker.
 
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 00.1 — Build and vet passed. The revert matches 2f44bf1 outside docs
+  and AGENTS.md. Only CSS versions differ in server fixtures against master.
+  Passed: test (60.3 s), lint (37.5 s), check-neutrality (0.9 s),
+  build-auth (5.3 s). Both folderURL redirects use the fixed /_vela/
+  prefix and escaped queries. The other redirects use validated directories.
 
 - plans — `80378d4` and `f926394` ("stage 0: unfinished") are reverted together in
   plan 00, on purpose, although they build. Databases opened with that build have
