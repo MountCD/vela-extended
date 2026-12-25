@@ -20,6 +20,8 @@ settings and assumptions needed to adapt the supplied configurations.
 
 ## Specifications and historical records
 
+The [WebUI management](specs/webui-management.md) and [Vela Auth](specs/vela-auth.md) contracts describe the implementation targets for optional web writes and account access.
+
 [SPEC.md](SPEC.md) defines the original design and API v1; section 21 records
 accepted changes. [SPEC-storage.md](SPEC-storage.md) describes the storage
 extension and its implementation decisions. Read those decisions alongside the
