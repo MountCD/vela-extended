@@ -69,6 +69,13 @@ None.
 
 Newest first: `stage — note`.
 
+- 00.1 review follow-up (P00.1-R1) — Gate the management scripts on both
+  web sign-in and web writes. The regression test covers the default,
+  sign-in-only, and web-write configurations. `make check-neutrality` passed.
+  Follow-up runs of `make test`,
+  `make lint`, and `make test-s3` were blocked by the unavailable Go toolchain.
+  The workspace proxy was unreachable during toolchain download checks.
+
 - 00.1 — Build and vet passed. The revert matches 2f44bf1 outside docs
   and AGENTS.md. Only CSS versions differ in server fixtures against master.
   Passed: test (60.3 s), lint (37.5 s), check-neutrality (0.9 s),
