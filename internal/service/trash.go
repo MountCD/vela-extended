@@ -231,33 +231,37 @@ func (s *Service) Restore(ctx context.Context, p Principal, id string, req api.R
 		if err != nil {
 			return err
 		}
-		o := e.Object
-		if target != "" {
-			o.Path = target
-		}
-		if err := s.clearTarget(ctx, w, p, o.Path, req.Overwrite, now); err != nil {
-			return err
-		}
-		if err := checkConflicts(ctx, w, o.Path, nil); err != nil {
-			return err
-		}
-		// An object trashed by the janitor for expiring would be trashed
-		// again on the next pass; restoring it means keeping it.
-		if o.ExpiredAt(now) {
-			o.ExpiresAt = nil
-		}
-		o.UpdatedAt = now
-		o.Revision++
-		if err := w.DeleteTrash(ctx, e.ID); err != nil {
-			return err
-		}
-		result = o
-		return w.InsertObject(ctx, o)
+		result, err = s.restoreEntry(ctx, w, p, e, target, req.Overwrite, now)
+		return err
 	})
 	if err != nil {
 		return api.Object{}, err
 	}
 	return s.objectDTO(result, p.Prefix, now), nil
+}
+
+func (s *Service) restoreEntry(ctx context.Context, w Writer, p Principal, e domain.TrashEntry, target string, overwrite bool, now time.Time) (domain.Object, error) {
+	o := e.Object
+	if target != "" {
+		o.Path = target
+	}
+	if err := s.clearTarget(ctx, w, p, o.Path, overwrite, now); err != nil {
+		return domain.Object{}, err
+	}
+	if err := checkConflicts(ctx, w, o.Path, nil); err != nil {
+		return domain.Object{}, err
+	}
+	// An object trashed by the janitor for expiring would be trashed
+	// again on the next pass; restoring it means keeping it.
+	if o.ExpiredAt(now) {
+		o.ExpiresAt = nil
+	}
+	o.UpdatedAt = now
+	o.Revision++
+	if err := w.DeleteTrash(ctx, e.ID); err != nil {
+		return domain.Object{}, err
+	}
+	return o, w.InsertObject(ctx, o)
 }
 
 // PurgeTrashEntry permanently deletes one trash entry (admin only).

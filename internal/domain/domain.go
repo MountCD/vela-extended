@@ -123,14 +123,22 @@ func (o *Object) ExpiredAt(now time.Time) bool {
 	return o.ExpiresAt != nil && now.After(*o.ExpiresAt)
 }
 
+// TrashGroup summarizes one deletion, including legacy single entries.
+type TrashGroup struct {
+	ID, Base, Kind, Path string
+	Count                int
+	DeletedAt            time.Time
+}
+
 // TrashEntry is a deleted object kept for restore. Object.Path is the
 // original path; Object.ID is reused when the entry is restored, which is what
 // makes signed links work again after a restore.
 type TrashEntry struct {
-	ID        string
-	Object    Object
-	DeletedAt time.Time
-	DeletedBy string
+	GroupID, GroupBase, GroupKind string
+	ID                            string
+	Object                        Object
+	DeletedAt                     time.Time
+	DeletedBy                     string
 	// Seq orders entries by deletion, strictly, even within one millisecond;
 	// the store assigns it.
 	Seq int64
