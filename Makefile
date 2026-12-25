@@ -118,7 +118,3 @@ build-auth:
 
 docker-auth:
 	docker build -f Dockerfile.auth -t vela-auth:local .
-
-.PHONY: test-webui
-test-webui: build-server ## Run browser checks (needs Node.js, Playwright and Chromium)
-	node test/webui/browser.cjs

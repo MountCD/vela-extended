@@ -320,9 +320,6 @@ func (s *Service) writeDir(ctx context.Context, p Principal, raw string, opts Di
 	}
 	created := false
 	err = s.store.Update(ctx, func(w Writer) error {
-		if err := checkWrite(ctx, w, p, prefix); err != nil {
-			return err
-		}
 		rule, err := w.DirPolicyByPrefix(ctx, prefix)
 		exists := err == nil
 		if err != nil && !isNotFound(err) {
@@ -359,9 +356,6 @@ func (s *Service) DeleteDir(ctx context.Context, p Principal, raw string, opts D
 		return err
 	}
 	err = s.store.Update(ctx, func(w Writer) error {
-		if err := checkWrite(ctx, w, p, prefix); err != nil {
-			return err
-		}
 		rule, err := w.DirPolicyByPrefix(ctx, prefix)
 		if isNotFound(err) {
 			if opts.IfMatch != 0 {

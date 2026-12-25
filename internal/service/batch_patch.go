@@ -62,9 +62,6 @@ func (s *Service) PatchBatch(ctx context.Context, p Principal, paths []string, b
 				o.Tags = tags
 			}
 			s.applyPatch(&o, patch, meta, nil, now)
-			if err := protectObject(ctx, w, p, &o, ""); err != nil {
-				return err
-			}
 			if err := w.UpdateObject(ctx, o); err != nil {
 				return err
 			}

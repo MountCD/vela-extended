@@ -67,7 +67,7 @@ func ListenAdmin(path string) (net.Listener, error) {
 	if info.Mode().Perm()&0077 != 0 {
 		return nil, errors.New("admin socket directory must be private")
 	}
-	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "unix", path)
+	listener, err := net.Listen("unix", path)
 	if err != nil {
 		return nil, fmt.Errorf("listen for admin requests: %w", err)
 	}

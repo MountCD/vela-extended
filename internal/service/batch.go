@@ -38,9 +38,6 @@ func selection(ctx context.Context, w Writer, p Principal, paths []string) ([]do
 		}
 		seen[path] = true
 		if dir {
-			if p.UserID != "" && p.ForPath(path).Prefix == path {
-				return nil, "", newErr(ErrForbidden, nil, "cannot remove a space or share root")
-			}
 			tree, err := w.ObjectsUnder(ctx, path)
 			if err != nil {
 				return nil, "", err
@@ -86,9 +83,6 @@ func (s *Service) TrashBatch(ctx context.Context, p Principal, paths []string) (
 			}
 		}
 		for _, o := range objects {
-			if err := checkWrite(ctx, w, p, o.Path); err != nil {
-				return err
-			}
 			entry := domain.TrashEntry{ID: s.ids.New(), Object: o, DeletedBy: p.KeyID, DeletedAt: group.DeletedAt,
 				GroupID: group.ID, GroupBase: base, GroupKind: group.Kind}
 			if _, err := insertTrash(ctx, w, entry); err != nil {
@@ -108,42 +102,7 @@ func (s *Service) ListTrashGroups(ctx context.Context, p Principal) ([]TrashGrou
 	if err := p.require(api.ScopeRW); err != nil {
 		return nil, err
 	}
-	within := p.Prefix
-	if p.UserID != "" {
-		within = ""
-	}
-	groups, err := s.store.ListTrashGroups(ctx, within)
-	if err != nil {
-		return nil, err
-	}
-	if p.UserID != "" {
-		visible := groups[:0]
-		for _, group := range groups {
-			entries, err := s.store.TrashGroup(ctx, group.ID)
-			if err != nil {
-				return nil, err
-			}
-			if len(entries) == 0 && group.Kind == "" {
-				entries = []domain.TrashEntry{{Object: domain.Object{Path: group.Path}}}
-			}
-			if len(entries) != group.Count {
-				continue
-			}
-			allowed := true
-			for _, entry := range entries {
-				path := entry.Object.Path
-				scoped := p.ForPath(path)
-				if scoped.checkPath(path) != nil || scoped.require(api.ScopeRW) != nil {
-					allowed = false
-					break
-				}
-			}
-			if allowed {
-				visible = append(visible, group)
-			}
-		}
-		groups = visible
-	}
+	groups, err := s.store.ListTrashGroups(ctx, p.Prefix)
 	for i := range groups {
 		g := &groups[i]
 		switch g.Kind {
@@ -170,7 +129,7 @@ func (s *Service) RestoreGroup(ctx context.Context, p Principal, id, destination
 		return 0, pathError(err)
 	}
 	if destination != "" {
-		if err := p.ForPath(dest).checkPath(dest); err != nil {
+		if err := p.checkPath(dest); err != nil {
 			return 0, err
 		}
 	}
@@ -181,10 +140,7 @@ func (s *Service) RestoreGroup(ctx context.Context, p Principal, id, destination
 			return err
 		}
 		if len(entries) == 0 {
-			entry, err := w.TrashByID(ctx, id)
-			if isNotFound(err) {
-				return notFoundf("group not found")
-			}
+			entry, err := s.trashEntryFor(ctx, w, p, id)
 			if err != nil {
 				return err
 			}
@@ -195,7 +151,7 @@ func (s *Service) RestoreGroup(ctx context.Context, p Principal, id, destination
 			entries = []domain.TrashEntry{entry}
 		}
 		for _, e := range entries {
-			if checkWrite(ctx, w, p, e.Object.Path) != nil {
+			if p.checkPath(e.Object.Path) != nil {
 				return notFoundf("group not found")
 			}
 		}
@@ -207,7 +163,7 @@ func (s *Service) RestoreGroup(ctx context.Context, p Principal, id, destination
 				if err != nil {
 					return pathError(err)
 				}
-				if err := p.ForPath(target).checkPath(target); err != nil {
+				if err := p.checkPath(target); err != nil {
 					return err
 				}
 			}

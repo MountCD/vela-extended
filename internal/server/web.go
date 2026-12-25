@@ -72,10 +72,6 @@ func (s *Server) session(r *http.Request) *service.Principal {
 	if id == "" {
 		return nil
 	}
-	if s.opts.OIDC != nil {
-		ri.session = s.oidcSession(r, id)
-		return ri.session
-	}
 	resolve := s.svc.WebSession
 	if s.opts.WebWrite {
 		resolve = s.svc.ResolveWebPrincipal
@@ -289,9 +285,7 @@ func (s *Server) serveLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	s.session(r) // records the key in the access log
 	if id := s.cookieValue(r); id != "" {
-		if s.opts.OIDC != nil {
-			s.oidcLogout(r, id)
-		} else if err := s.svc.SignOut(r.Context(), id); err != nil {
+		if err := s.svc.SignOut(r.Context(), id); err != nil {
 			s.log.Error("web sign-out failed", "request_id", info(r).id, "error", err)
 			s.publicError(w, r, http.StatusInternalServerError, "Internal error", "Something went wrong on our side.")
 			return

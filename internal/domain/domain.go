@@ -289,19 +289,3 @@ type LinkQuery struct {
 	IncludeRevoked bool
 	Now            time.Time
 }
-
-// Account binds a stable OIDC identity to its local home.
-type Account struct {
-	ID, Issuer, Subject, Name, Home string
-}
-
-// Grant applies to a whole directory subtree.
-type Grant struct {
-	Prefix string
-	Scope  api.Scope
-}
-
-// Space is an administrative shared root or an owner's private home.
-type Space struct {
-	Prefix, Owner string
-}
