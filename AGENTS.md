@@ -44,6 +44,7 @@ examples/caddy      Caddy alternative for fs-direct and r2, checked by validate-
 examples/           Docker and environment examples for fs-direct, fs-accel, and R2/S3
 test/e2e            delivery through a real nginx in Docker (build tag e2e)
 docs/SPEC.md        the specification
+docs/specs/         focused specifications: webui-design.md (WebUI style and extension rules)
 ```
 
 ### Layering
@@ -95,6 +96,7 @@ Use reserved example domains, documentation IP ranges, and neutral paths in sour
 - **Logging**: `log/slog`, one structured line per request (method, route, path, status, bytes, duration, request_id, ip, key_id). Never log API keys, the `Authorization` header, signatures, cookies, session IDs, request bodies or any query string. The access log deliberately has no query.
 - **Time**: UTC everywhere; the database stores Unix milliseconds; the API shows RFC 3339 with seconds.
 - **Tests**: the service is tested on real SQLite and a real filesystem in a temporary directory, using a fake clock. HTTP tests use `internal/testutil`. Prefer table tests for rules such as paths, durations and tags.
+- **WebUI**: read [`docs/specs/webui-design.md`](docs/specs/webui-design.md) before changing `internal/index/theme/`, `internal/index/icons.go` or adding a page. Reuse its tokens and components, follow its extension steps, and record new components and deliberate exceptions there in the same pull request.
 - **Dependencies** are kept minimal. Current ones and why:
   - `modernc.org/sqlite`: pure-Go SQLite, which keeps the build cgo-free.
   - `github.com/spf13/cobra`: command trees, help and shell completion for both binaries.
