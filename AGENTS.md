@@ -102,6 +102,7 @@ Use reserved example domains, documentation IP ranges, and neutral paths in sour
   - `github.com/spf13/cobra`: command trees, help and shell completion for both binaries.
   - `github.com/oklog/ulid/v2`: ULIDs.
   - `golang.org/x/text`: Unicode NFC.
+  - `golang.org/x/crypto`: Argon2id password hashing for the standalone Vela Auth server.
   - `golang.org/x/term`: no-echo key input and TTY detection.
   - `golang.org/x/sys`: Windows DACLs for the private CLI config (it already came in through `x/term`).
   - `github.com/pelletier/go-toml/v2`: the CLI config.
