@@ -45,6 +45,7 @@ examples/           Docker and environment examples for fs-direct, fs-accel, and
 test/e2e            delivery through a real nginx in Docker (build tag e2e)
 docs/SPEC.md        the specification
 docs/specs/         focused specifications: webui-design.md (WebUI style and extension rules)
+docs/plans/         staged implementation plans; read README.md there before working on a stage
 ```
 
 ### Layering
@@ -112,7 +113,7 @@ Use reserved example domains, documentation IP ranges, and neutral paths in sour
   Justify any new dependency here.
 - **Commits** are atomic, always, for every agent and every task: one logical change per commit, each building with green `make test` and `make lint`. Commit as you go, as soon as a logical step is complete; never batch unrelated changes or a whole feature into one commit, and never mix refactoring, behavior changes and documentation in the same commit. Use Conventional Commits (`feat(scope): ...`, `fix(R-001): ...`, `docs: ...`). Mainline branch is `master`.
 
-The [management contract](docs/specs/webui-management.md) governs opt-in writes. The [account contract](docs/specs/vela-auth.md) governs OIDC and user grants. Enable each feature only after its authorization checks are operational.
+The [management contract](docs/specs/webui-management.md) governs opt-in writes. The [Vela Auth contract](docs/specs/vela-auth.md) governs accounts and OIDC, the [access contract](docs/specs/user-access.md) personal spaces and grants. Enable each feature only after its authorization checks are operational.
 
 ## Security invariants (review checklist)
 

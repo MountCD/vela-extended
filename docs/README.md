@@ -20,7 +20,11 @@ settings and assumptions needed to adapt the supplied configurations.
 
 ## Specifications and historical records
 
-The [WebUI management](specs/webui-management.md) and [Vela Auth](specs/vela-auth.md) contracts describe the implementation targets for optional web writes and account access.
+Focused specifications of work in progress: [web management](specs/webui-management.md),
+[drag and drop](specs/webui-drag-drop.md), [Vela Auth](specs/vela-auth.md),
+[accounts and sharing](specs/user-access.md), and [passkeys](specs/passkeys.md). Each
+states in its first lines what is implemented. The [implementation plans](plans/README.md)
+divide this work into stages and record progress.
 
 [SPEC.md](SPEC.md) defines the original design and API v1; section 21 records
 accepted changes. [SPEC-storage.md](SPEC-storage.md) describes the storage
