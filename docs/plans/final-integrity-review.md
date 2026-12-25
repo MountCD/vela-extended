@@ -3,11 +3,11 @@
 The last gate before release. Everything since `v0.11.1` is examined together, by
 somebody who wrote none of it.
 
-**Who:** the strongest available model at maximum effort, as a lead with subagents.
+**Who:** GPT-6.3 Astra in six sessions, one after another, without subagents.
 **Scope:** `git diff v0.11.1...master`, all specifications in `docs/specs/`, all
 plans, all earlier reviews.
-**Budget:** no limit on time or length. If one session is not enough, continue in
-further ones; the state lives in the files below. Finishing early is not a goal.
+**Budget:** no limit on length. If a session does not finish its part, continue in
+another one with the same effort. Finishing early is not a goal.
 **Output:** `docs/plans/reviews/final.md` (summary, verdict, findings) and one file
 per track `reviews/final-<letter>.md` with the evidence.
 
@@ -15,6 +15,22 @@ Plan and stage reviews looked at parts. Their approval proves nothing here: erro
 in a large change hide **between** parts, in assumptions that one part makes about
 another. Read old findings as hints about where the work was hard, not as proof
 that it is now right.
+
+## Sessions
+
+| # | Part | Effort |
+| --- | --- | --- |
+| 1 | phase 0, tracks A and C | `high` |
+| 2 | track B | `high` |
+| 3 | track D | `medium` |
+| 4 | tracks E and F | `medium` |
+| 5 | tracks G and H | `medium` |
+| 6 | phases 2, 3 and 4 | `high` |
+
+A session knows of the others only what is in the files under **Output**. Commit
+them at the end of each session (`docs(review): …`) and set its row in
+[progress.md](progress.md) to `done`. Sessions 2 to 5 do not depend on each other;
+session 6 needs all of them.
 
 ## Rules
 
@@ -29,7 +45,7 @@ that it is now right.
 4. The review does not fix code. Experiments happen in a copy.
 5. Severity as in [README](README.md). Release needs zero open `high` and `medium`.
 
-## Phase 0: Preparation (lead)
+## Phase 0: Preparation (session 1)
 
 - [ ] Fresh clone. Run all checks of the README table; record times and results. If
   one fails, stop: the review starts with a green tree.
@@ -42,11 +58,12 @@ that it is now right.
 - [ ] Measure the change: files and lines per package. Give each track its files and
   make sure that every changed file belongs to at least one track.
 
-## Phase 1: Tracks (subagents in parallel, one per track)
+## Phase 1: Tracks (sessions 1 to 5)
 
-Each track gets: this file, the specifications it needs, its file list, and the
-ten promises. Each returns its file with evidence for every point, findings, and a
-list of **assumptions it relies on that another track must confirm**.
+Before a track, read: this file, the specifications the track needs, its file
+list, and the ten promises. Its result is its file with evidence for every point,
+findings, and a list of **assumptions it relies on that another track must
+confirm**.
 
 ### A. Access and privacy
 
@@ -152,7 +169,7 @@ Images, scripts, examples, documentation, upgrade.
   mistakes, ten messages.
 - [ ] Licenses and known vulnerabilities of new dependencies (`govulncheck`).
 
-## Phase 2: Seams (lead)
+## Phase 2: Seams (session 6)
 
 - [ ] Take the assumptions from all tracks. For each, find the code that guarantees
   it. Unconfirmed assumptions are findings.
@@ -168,14 +185,16 @@ Images, scripts, examples, documentation, upgrade.
   8. a request from a hostile page to every state-changing route.
 - [ ] Return to the ten promises of phase 0. For each: kept, with evidence, or not.
 
-## Phase 3: Challenge
+## Phase 3: Challenge (session 6)
 
-- [ ] Give each `high` and `medium` finding to a fresh subagent with the task to
-  **refute** it, without the original reasoning. Keep what survives.
-- [ ] Give the list of examined areas to another fresh subagent: "What was not
-  looked at? Where would you still search?" Examine its three best answers.
+- [ ] For each `high` and `medium` finding of sessions 1 to 5: read only its place and
+  its claim, not the reasoning, and try to **refute** it. Keep what survives.
+- [ ] Findings of this session have nobody left to challenge them: mark them, and the
+  session that fixes one reproduces it first.
+- [ ] Go through the list of examined areas and ask: what was not looked at, where
+  would a defect still hide? Examine the three best answers.
 
-## Phase 4: Result
+## Phase 4: Result (session 6)
 
 `final.md` contains: verdict (release or not), findings by severity, the ten
 promises with evidence, coverage by file, assumptions, what was not verified and

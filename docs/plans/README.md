@@ -98,11 +98,13 @@ test's failure output. No other difference is acceptable.
 
 Three levels. The reviewer is never the session that wrote the code.
 
-| Level | After | Model | Scope |
-| --- | --- | --- | --- |
-| Stage review | every stage | middle class, medium effort | the commits of the stage |
-| Plan review | the last stage of a plan | strong model, high effort | all commits of the plan |
-| [Final integrity review](final-integrity-review.md) | plan 07 | the strongest available model, maximum effort, with subagents | everything since `v0.11.1` |
+| Level | After | Scope |
+| --- | --- | --- |
+| Stage review | every stage | the commits of the stage |
+| Plan review | the last stage of a plan | all commits of the plan |
+| [Final integrity review](final-integrity-review.md) | plan 07 | everything since `v0.11.1` |
+
+Which model does which review: see [Models and effort](#models-and-effort).
 
 ### Stage review
 
@@ -145,6 +147,38 @@ A new session fixes the findings, one commit each (`fix(P01.3-R1): …`), sets
 `Status` to `fixed (<commit>)` or `rejected: <reason>`, and asks for a second look
 at exactly these findings. After two rounds with open `high` findings, stop and
 ask the owner.
+
+## Models and effort
+
+Available: GPT-6.2 Sol and GPT-6.3 Astra. No subagents: every stage and every
+review is a session of its own, one after another. Cost matters, so nothing runs
+at a higher effort than listed.
+
+Sol at `medium` is the default. Astra is used where a mistake is dangerous. **Do not
+raise Sol above `medium`;** if that is not enough, use Astra at `low`.
+
+| Model and effort | Implements |
+| --- | --- |
+| Sol `low` | 00.1, 07.2 |
+| Sol `medium` | 00.2, 01.2 to 01.7, all of 02, 03.1, 03.5, 03.6, 04.5, 04.6, 05.1, 05.2, 05.5, 05.6, 06.2, 06.4, 07.1, 07.3 |
+| Astra `low` | 01.1, 03.2, 03.3, 04.1, 04.2, 04.3, 05.4, 06.1, 06.3 |
+| Astra `medium` | 03.4, 04.4, 05.3 |
+
+| Review | Model and effort |
+| --- | --- |
+| stages implemented by Sol | Sol `medium` |
+| exceptions: 01.3, 03.5, 04.5, 05.1, 05.2, 05.5 | Astra `low` |
+| stages implemented by Astra | Astra at the effort of the stage |
+| plans 00 and 02 | Sol `medium` |
+| plans 01 and 07 | Astra `low` |
+| plans 03, 04, 05, 06 | Astra `medium` |
+| final integrity review | Astra, effort per session in [its table](final-integrity-review.md#sessions) |
+
+- Findings are fixed by the model and effort that implemented the stage. If a
+  stage implemented by Sol fails its review twice, Astra `low` takes it over.
+- Start a new session for every stage; do not continue an old one.
+- To save more, lower the reviews by Sol to `low`. Do not lower the plan reviews of
+  03 to 05.
 
 ## Branches
 

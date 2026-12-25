@@ -4,7 +4,7 @@ The only record of state. Rules: [README](README.md).
 
 Status: `open` → `in progress` → `review` → `changes required` → `approved`. A
 stage may start only when all earlier ones are `approved`. `blocked` needs an
-entry below.
+entry below. Sessions of the final review end with `done`.
 
 | Stage | Status | Commits | Review |
 | --- | --- | --- | --- |
@@ -54,7 +54,12 @@ entry below.
 | 07.2 Deployment and documentation | open | | |
 | 07.3 Upgrade and release preparation | open | | |
 | 07 plan review | open | | |
-| Final integrity review | open | | |
+| Final 1: preparation, access, data | open | | |
+| Final 2: accounts and protocol | open | | |
+| Final 3: HTTP surface | open | | |
+| Final 4: browser, compatibility | open | | |
+| Final 5: tests, operation | open | | |
+| Final 6: seams, challenge, result | open | | |
 
 ## Blocked
 
