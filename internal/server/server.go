@@ -40,6 +40,8 @@ type Options struct {
 	Clock          clock.Clock
 	// WebAuth enables the read-only web sign-in with an API key (web.go).
 	WebAuth bool
+	// WebWrite enables scoped browser mutations when WebAuth is enabled.
+	WebWrite bool
 	// InsecureCookie names the session cookie vela_session and drops Secure,
 	// for development over plain HTTP only.
 	InsecureCookie bool

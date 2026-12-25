@@ -107,6 +107,7 @@ func serve(ctx context.Context, cfg *config.Config, env Env) error {
 		Version:        ver.Version,
 		MaxCreateBytes: cfg.MaxCreate,
 		WebAuth:        cfg.WebAuth,
+		WebWrite:       cfg.WebWrite,
 		InsecureCookie: cfg.WebInsecureCookie,
 	})
 	httpSrv := srv.HTTPServer(cfg.Listen)

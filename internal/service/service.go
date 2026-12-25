@@ -395,10 +395,14 @@ func checkConflicts(ctx context.Context, r Reader, path string, ignore map[strin
 // trashObject moves an object into the trash inside a transaction.
 func (s *Service) trashObject(ctx context.Context, w Writer, o domain.Object, by string, now time.Time) (string, error) {
 	e := domain.TrashEntry{ID: s.ids.New(), Object: o, DeletedAt: now, DeletedBy: by}
+	return insertTrash(ctx, w, e)
+}
+
+func insertTrash(ctx context.Context, w Writer, e domain.TrashEntry) (string, error) {
 	if err := w.InsertTrash(ctx, e); err != nil {
 		return "", err
 	}
-	if err := w.DeleteObject(ctx, o.ID); err != nil {
+	if err := w.DeleteObject(ctx, e.Object.ID); err != nil {
 		return "", err
 	}
 	return e.ID, nil
@@ -459,3 +463,8 @@ func (t *touchThrottle) due(id string, now time.Time) bool {
 }
 
 func isNotFound(err error) bool { return errors.Is(err, domain.ErrNotFound) }
+
+// DefaultVisibility returns the configured visibility for newly uploaded objects.
+func (s *Service) DefaultVisibility() api.Visibility {
+	return s.opts.DefaultVisibility
+}
