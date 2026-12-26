@@ -65,7 +65,7 @@ document.addEventListener('drop', event => {
     return
   }
   const moving = document.createElement('form')
-  moving.action = form.action
+  moving.action = '/_vela/move'
   moving.method = 'post'
   function add(name, value) {
     const input = document.createElement('input')
@@ -74,7 +74,6 @@ document.addEventListener('drop', event => {
     input.value = value
     moving.append(input)
   }
-  add('action', 'move')
   add('apply', '1')
   add('csrf', form.elements.csrf.value)
   add('directory', destination.path)

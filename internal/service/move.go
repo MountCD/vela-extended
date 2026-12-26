@@ -22,31 +22,51 @@ func (s *Service) Move(ctx context.Context, p Principal, req api.MoveRequest) (i
 
 // MoveWithPolicies atomically renames objects and recursive directory rules.
 func (s *Service) MoveWithPolicies(ctx context.Context, p Principal, req api.MoveRequest) (api.MoveResponse, error) {
-	return s.moveRequests(ctx, p, []api.MoveRequest{req})
+	return s.moveRequests(ctx, p, []api.MoveRequest{req}, MoveOptions{})
+}
+
+// MoveOptions controls preconditions for a batch.
+type MoveOptions struct {
+	Expect Precondition
+	// Rename requires an unoccupied destination name, even for a directory.
+	Rename bool
 }
 
 // MoveBatch moves a selection without overwriting existing objects. A conflict
 // in any request rolls back earlier moves and their directory policies.
-func (s *Service) MoveBatch(ctx context.Context, p Principal, requests []api.MoveRequest) (api.MoveResponse, error) {
+func (s *Service) MoveBatch(ctx context.Context, p Principal, requests []api.MoveRequest, opts MoveOptions) (api.MoveResponse, error) {
 	if len(requests) == 0 || len(requests) > MaxListLimit {
 		return api.MoveResponse{}, invalidf("invalid selection size")
+	}
+	if opts.Rename && len(requests) != 1 {
+		return api.MoveResponse{}, invalidf("rename requires one entry")
+	}
+	if opts.Expect != (Precondition{}) && (len(requests) != 1 || requests[0].Recursive) {
+		return api.MoveResponse{}, invalidf("a precondition requires a single non-recursive move")
 	}
 	for _, req := range requests {
 		if req.Overwrite {
 			return api.MoveResponse{}, invalidf("batch overwrite is disabled")
 		}
 	}
-	return s.moveRequests(ctx, p, requests)
+	return s.moveRequests(ctx, p, requests, opts)
 }
 
-func (s *Service) moveRequests(ctx context.Context, p Principal, requests []api.MoveRequest) (api.MoveResponse, error) {
+func (s *Service) moveRequests(ctx context.Context, p Principal, requests []api.MoveRequest, opts MoveOptions) (api.MoveResponse, error) {
 	if err := p.require(api.ScopeRW); err != nil {
 		return api.MoveResponse{}, err
 	}
 	var total api.MoveResponse
 	err := s.store.Update(ctx, func(w Writer) error {
+		p, err := s.current(ctx, w, p)
+		if err != nil {
+			return err
+		}
+		if err := p.require(api.ScopeRW); err != nil {
+			return err
+		}
 		for _, req := range requests {
-			result, err := s.moveOne(ctx, w, p, req)
+			result, err := s.moveOne(ctx, w, p, req, opts)
 			if err != nil {
 				return err
 			}
@@ -64,9 +84,9 @@ func (s *Service) moveRequests(ctx context.Context, p Principal, requests []api.
 	return total, nil
 }
 
-func (s *Service) moveOne(ctx context.Context, w Writer, p Principal, req api.MoveRequest) (api.MoveResponse, error) {
+func (s *Service) moveOne(ctx context.Context, w Writer, p Principal, req api.MoveRequest, opts MoveOptions) (api.MoveResponse, error) {
 	if req.Recursive {
-		return s.moveTree(ctx, w, p, req)
+		return s.moveTree(ctx, w, p, req, opts.Rename)
 	}
 	from, err := api.CleanObjectPath(req.From)
 	if err != nil {
@@ -93,6 +113,9 @@ func (s *Service) moveOne(ctx context.Context, w Writer, p Principal, req api.Mo
 	if err != nil {
 		return api.MoveResponse{}, err
 	}
+	if err := opts.Expect.check(o); err != nil {
+		return api.MoveResponse{}, err
+	}
 	if err := s.clearTarget(ctx, w, p, to, req.Overwrite, now); err != nil {
 		return api.MoveResponse{}, err
 	}
@@ -106,7 +129,7 @@ func (s *Service) moveOne(ctx context.Context, w Writer, p Principal, req api.Mo
 	return api.MoveResponse{Moved: 1}, w.UpdateObject(ctx, o)
 }
 
-func (s *Service) moveTree(ctx context.Context, w Writer, p Principal, req api.MoveRequest) (api.MoveResponse, error) {
+func (s *Service) moveTree(ctx context.Context, w Writer, p Principal, req api.MoveRequest, rename bool) (api.MoveResponse, error) {
 	from, err := api.CleanPrefix(req.From)
 	if err != nil {
 		return api.MoveResponse{}, pathError(err)
@@ -132,6 +155,24 @@ func (s *Service) moveTree(ctx context.Context, w Writer, p Principal, req api.M
 	}
 
 	now := s.now()
+	if rename {
+		// A concurrent upload can occupy the name after the form was checked.
+		file, err := w.FirstExisting(ctx, []string{strings.TrimSuffix(to, "/")})
+		if err != nil {
+			return api.MoveResponse{}, err
+		}
+		if file != "" {
+			return api.MoveResponse{}, newErr(ErrConflict, nil, "A file with this name already exists.")
+		}
+		// Occupancy must not depend on the state of a symlink's private target.
+		child, err := w.FirstUnder(ctx, to)
+		if err != nil {
+			return api.MoveResponse{}, err
+		}
+		if child != "" {
+			return api.MoveResponse{}, newErr(ErrConflict, nil, "A directory with this name already exists.")
+		}
+	}
 	out := api.MoveResponse{}
 	objs, err := w.ObjectsUnder(ctx, from)
 	if err != nil {

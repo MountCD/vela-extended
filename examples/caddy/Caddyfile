@@ -59,8 +59,9 @@ store.example.com {
 		}
 	}
 
-	# API: request bodies stream to velad. Keep in sync with VELA_MAX_UPLOAD.
-	handle /api/* {
+	# API and web forms stream to velad. Allow for multipart overhead.
+	@requests path /api/* /_vela/*
+	handle @requests {
 		request_body {
 			max_size 2GiB
 		}
@@ -68,7 +69,7 @@ store.example.com {
 	}
 
 	# Signed links, the index, direct URLs and theme assets are decided by
-	# velad; the public side never accepts request bodies.
+	# velad. Limit request bodies on these routes.
 	handle {
 		request_body {
 			max_size 1KiB

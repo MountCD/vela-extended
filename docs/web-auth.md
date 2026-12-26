@@ -1,6 +1,6 @@
 # Web sign-in
 
-Optional, read-only browser sign-in with an API key. The specification is
+Optional browser sign-in with an API key. The specification is
 [SPEC-web.md](SPEC-web.md); its last section records implementation decisions.
 Sessions live in [`internal/service/web.go`](../internal/service/web.go), the
 signed-in views in [`internal/service/webview.go`](../internal/service/webview.go),
@@ -17,10 +17,20 @@ make dev` and sign in at `/_vela/login` with the printed key.
 ## Model
 
 A web session is a thin wrapper around an API key, not a new credential. Any
-scope can sign in, and the session is always read-only: there is no write
-route for it, and its principal carries the `ro` scope whatever the key may
-do. The key is read again on every request, so revoking it makes the very next
+scope can sign in. Sessions are read-only by default. The key is read again on every request, so revoking it makes the very next
 request anonymous, and the session always uses the key's current prefix.
+
+## Web management
+
+Set `VELA_WEB_WRITE=on` alongside `VELA_WEB_AUTH=on` to allow sessions with
+`rw` or `admin` keys to manage files within their prefix. The
+[management contract](specs/webui-management.md) defines the forms and routes.
+
+The server matches the route, checks the switch, session and scope, then checks
+the method. For POST it verifies the origin, reads the bounded form and checks
+the session-bound CSRF token before validating fields and calling the service.
+Uploads check the token before reading file contents. Successful writes redirect
+with HTTP 303. The service rechecks authority inside the write transaction.
 
 ## Routes
 

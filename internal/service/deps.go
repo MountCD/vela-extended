@@ -26,7 +26,7 @@ type Reader interface {
 	BlobReferenced(ctx context.Context, blobID string) (bool, error)
 	CountSymlinksTo(ctx context.Context, targetIDs []string, within string) (int, error)
 
-	ListTrashGroups(ctx context.Context, within string) ([]domain.TrashGroup, error)
+	ListTrashGroups(ctx context.Context, within string, before int64, limit int) ([]domain.TrashGroup, error)
 	TrashGroup(ctx context.Context, id string) ([]domain.TrashEntry, error)
 	TrashByID(ctx context.Context, id string) (domain.TrashEntry, error)
 	ListTrash(ctx context.Context, q domain.TrashQuery) ([]domain.TrashEntry, error)

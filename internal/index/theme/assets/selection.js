@@ -11,7 +11,7 @@ export function selection() {
     for (const button of panel.querySelectorAll('button')) button.disabled = !selected
   }
   for (const box of boxes) box.addEventListener('change', update)
-  document.querySelector('button[value=all]').addEventListener('click', event => {
+  document.querySelector('[data-select-all]')?.addEventListener('click', event => {
     event.preventDefault()
     for (const box of boxes) box.checked = true
     update()

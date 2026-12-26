@@ -2,15 +2,18 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"strconv"
 	"strings"
 
 	"go.xchunk.org/vela/api"
 	"go.xchunk.org/vela/internal/domain"
 )
 
-// selection resolves paths in the write transaction. A trailing slash selects
+// selection resolves paths for counting or in a write transaction. A trailing slash selects
 // a subtree. Reject overlaps so each object is mutated exactly once.
-func selection(ctx context.Context, w Writer, p Principal, paths []string) ([]domain.Object, string, error) {
+func selection(ctx context.Context, w Reader, p Principal, paths []string) ([]domain.Object, string, error) {
 	if len(paths) == 0 || len(paths) > MaxListLimit {
 		return nil, "", invalidf("invalid selection size")
 	}
@@ -43,6 +46,9 @@ func selection(ctx context.Context, w Writer, p Principal, paths []string) ([]do
 				return nil, "", err
 			}
 			if len(tree) == 0 {
+				if p.Web && len(paths) > 1 {
+					return nil, "", newErr(ErrNotFound, map[string]any{"missing_selection": path}, "directory not found")
+				}
 				return nil, "", notFoundf("directory not found")
 			}
 			objects = append(objects, tree...)
@@ -50,6 +56,9 @@ func selection(ctx context.Context, w Writer, p Principal, paths []string) ([]do
 		}
 		o, err := w.ObjectByPath(ctx, path)
 		if isNotFound(err) {
+			if p.Web && len(paths) > 1 {
+				return nil, "", newErr(ErrNotFound, map[string]any{"missing_selection": path}, "object not found")
+			}
 			return nil, "", notFoundf("object not found")
 		}
 		if err != nil {
@@ -58,6 +67,48 @@ func selection(ctx context.Context, w Writer, p Principal, paths []string) ([]do
 		objects = append(objects, o)
 	}
 	return objects, base, nil
+}
+
+// CountSelection counts the objects affected by a batch without changing them.
+func (s *Service) CountSelection(ctx context.Context, p Principal, paths []string) (int, error) {
+	if err := p.require(api.ScopeRW); err != nil {
+		return 0, err
+	}
+	objects, _, err := selection(ctx, s.store, p, paths)
+	return len(objects), err
+}
+
+// SelectionVisibility returns the count, common visibility (empty for mixed selections),
+// and a version identifying the objects shown by the form.
+func (s *Service) SelectionVisibility(ctx context.Context, p Principal, paths []string) (int, api.Visibility, string, error) {
+	if err := p.require(api.ScopeRW); err != nil {
+		return 0, "", "", err
+	}
+	objects, _, err := selection(ctx, s.store, p, paths)
+	if err != nil {
+		return 0, "", "", err
+	}
+	common := objects[0].Visibility
+	for _, obj := range objects[1:] {
+		if obj.Visibility != common {
+			common = ""
+			break
+		}
+	}
+	return len(objects), common, selectionVersion(objects), nil
+}
+
+// Selection resolves entries in request order and each subtree in path order.
+// Bind the form to each identity and revision, including in-place overwrites.
+func selectionVersion(objects []domain.Object) string {
+	hash := sha256.New()
+	for _, obj := range objects {
+		hash.Write([]byte(obj.ID))
+		hash.Write([]byte{0})
+		hash.Write([]byte(strconv.FormatInt(obj.Revision, 10)))
+		hash.Write([]byte{0})
+	}
+	return hex.EncodeToString(hash.Sum(nil))
 }
 
 // TrashGroup summarizes one deletion. Path names its file or directory.
@@ -70,6 +121,13 @@ func (s *Service) TrashBatch(ctx context.Context, p Principal, paths []string) (
 	}
 	group := TrashGroup{ID: s.ids.New(), Kind: "selection", DeletedAt: s.now()}
 	err := s.store.Update(ctx, func(w Writer) error {
+		p, err := s.current(ctx, w, p)
+		if err != nil {
+			return err
+		}
+		if err := p.require(api.ScopeRW); err != nil {
+			return err
+		}
 		objects, base, err := selection(ctx, w, p, paths)
 		if err != nil {
 			return err
@@ -98,24 +156,27 @@ func (s *Service) TrashBatch(ctx context.Context, p Principal, paths []string) (
 }
 
 // ListTrashGroups lists complete groups and legacy single entries.
-func (s *Service) ListTrashGroups(ctx context.Context, p Principal) ([]TrashGroup, error) {
+func (s *Service) ListTrashGroups(ctx context.Context, p Principal, before int64, limit int) ([]TrashGroup, int64, error) {
 	if err := p.require(api.ScopeRW); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	groups, err := s.store.ListTrashGroups(ctx, p.Prefix)
+	if limit < 1 || limit > MaxListLimit {
+		return nil, 0, invalidf("invalid trash group limit")
+	}
+	groups, err := s.store.ListTrashGroups(ctx, p.Prefix, before, limit+1)
+	if err != nil {
+		return nil, 0, err
+	}
+	var next int64
+	if len(groups) > limit {
+		groups = groups[:limit]
+		next = groups[limit-1].Seq
+	}
 	for i := range groups {
 		g := &groups[i]
-		switch g.Kind {
-		case "":
-			g.Kind, g.Base = "file", api.ParentPrefix(g.Path)
-		case "selection":
-			g.Path = ""
-		case "directory":
-			name, _, _ := strings.Cut(strings.TrimPrefix(g.Path, g.Base), "/")
-			g.Path = g.Base + name + "/"
-		}
+		normalizeGroup(g)
 	}
-	return groups, err
+	return groups, next, nil
 }
 
 // RestoreGroup restores all remaining members atomically. An empty destination
@@ -135,25 +196,21 @@ func (s *Service) RestoreGroup(ctx context.Context, p Principal, id, destination
 	}
 	var count int
 	err = s.store.Update(ctx, func(w Writer) error {
-		entries, err := w.TrashGroup(ctx, id)
+		p, err := s.current(ctx, w, p)
 		if err != nil {
 			return err
 		}
-		if len(entries) == 0 {
-			entry, err := s.trashEntryFor(ctx, w, p, id)
-			if err != nil {
+		if err := p.require(api.ScopeRW); err != nil {
+			return err
+		}
+		if destination != "" {
+			if err := p.checkPath(dest); err != nil {
 				return err
 			}
-			if entry.GroupID != "" {
-				return notFoundf("group not found")
-			}
-			entry.GroupBase = api.ParentPrefix(entry.Object.Path)
-			entries = []domain.TrashEntry{entry}
 		}
-		for _, e := range entries {
-			if p.checkPath(e.Object.Path) != nil {
-				return notFoundf("group not found")
-			}
+		entries, err := s.groupEntries(ctx, w, p, id)
+		if err != nil {
+			return err
 		}
 		now := s.now()
 		for _, e := range entries {
@@ -178,4 +235,55 @@ func (s *Service) RestoreGroup(ctx context.Context, p Principal, id, destination
 		return 0, err
 	}
 	return count, nil
+}
+
+func (s *Service) groupEntries(ctx context.Context, r Reader, p Principal, id string) ([]domain.TrashEntry, error) {
+	entries, err := r.TrashGroup(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(entries) == 0 {
+		entry, err := s.trashEntryFor(ctx, r, p, id)
+		if err != nil {
+			return nil, err
+		}
+		if entry.GroupID != "" {
+			return nil, notFoundf("group not found")
+		}
+		entry.GroupBase = api.ParentPrefix(entry.Object.Path)
+		entries = []domain.TrashEntry{entry}
+	}
+	for _, e := range entries {
+		if p.checkPath(e.Object.Path) != nil {
+			return nil, notFoundf("group not found")
+		}
+	}
+	return entries, nil
+}
+
+// TrashGroupInfo checks every remaining member before disclosing a group.
+func (s *Service) TrashGroupInfo(ctx context.Context, p Principal, id string) (TrashGroup, error) {
+	if err := p.require(api.ScopeRW); err != nil {
+		return TrashGroup{}, err
+	}
+	entries, err := s.groupEntries(ctx, s.store, p, id)
+	if err != nil {
+		return TrashGroup{}, err
+	}
+	first := entries[0]
+	g := TrashGroup{ID: id, Base: first.GroupBase, Kind: first.GroupKind, Path: first.Object.Path, Count: len(entries), DeletedAt: first.DeletedAt}
+	normalizeGroup(&g)
+	return g, nil
+}
+
+func normalizeGroup(g *TrashGroup) {
+	switch g.Kind {
+	case "":
+		g.Kind, g.Base = "file", api.ParentPrefix(g.Path)
+	case "selection":
+		g.Path = ""
+	case "directory":
+		name, _, _ := strings.Cut(strings.TrimPrefix(g.Path, g.Base), "/")
+		g.Path = g.Base + name + "/"
+	}
 }

@@ -1,6 +1,6 @@
 # Web management
 
-Status: accepted, not fully implemented. Implemented by
+Status: accepted, implemented. Implemented by
 [plan 01](../plans/01-file-management.md). Short name in plans: **MGT**.
 
 This document defines writes from a browser session: routes, authority, forms,

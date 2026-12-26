@@ -10,8 +10,8 @@ It describes style, not features. A component listed here is a rule for *when*
 that function is built, not a decision to build it. Features need their own
 specification, and [SPEC.md](../SPEC.md), [SPEC-web.md](../SPEC-web.md) and the
 security invariants in [AGENTS.md](../../AGENTS.md) win over this document. In
-particular, web sessions are read-only today; write controls appear only after
-a feature specification changes that.
+particular, write controls appear when web management is enabled and the
+viewer has permission to use them.
 
 MUST, SHOULD and MAY have their usual meaning. Items marked **reserved** are
 agreed but not implemented; the first change that needs one adds it exactly as
@@ -60,9 +60,13 @@ literals.
 | `--k-*` | see `style.css` | see `style.css` | File kind icons only |
 | `--flag-symlink` | `#228be6` | `#4dabf7` | Symlink flag only |
 | `--border-strong` | `#85858c` | `#74747d` | Edges of fields, checkboxes and secondary buttons |
-| `--danger` (reserved) | `#c92a2a` | `#ff8787` | Irreversible actions, errors |
-| `--warning` (reserved) | `#a34a00` | `#ffc145` | A state that needs attention |
-| `--success` (reserved) | `#237032` | `#69db7c` | Confirmation of a finished action |
+| `--danger` | `#c92a2a` | `#ff8787` | Irreversible actions, errors |
+| `--warning` | `#a34a00` | `#ffc145` | A state that needs attention |
+| `--success` | `#237032` | `#69db7c` | Confirmation of a finished action |
+
+Contrast against `--surface` in light and dark schemes respectively is
+5.46:1 and 7.59:1 for danger, 5.94:1 and 10.85:1 for warning, and
+6.11:1 and 10.07:1 for success.
 
 - There is one accent. A new feature does not get its own color.
 - Kind colors never carry any other meaning, and status colors never mark a
@@ -129,7 +133,7 @@ V  Vela                              Files  Trash  Links  Server   header
 Served by Vela 1.0   signed in: full access  sign out    Generated… footer
 ```
 
-Navigation and toolbar in the sketch are reserved. The frame's zones are fixed:
+The toolbar is available for writable sessions. The frame's zones are fixed:
 
 | Zone | Holds | Rules |
 | --- | --- | --- |
@@ -162,12 +166,20 @@ These exist in the default theme. Extend them; do not build parallels.
 | Empty state | `.empty` | One muted sentence. MAY add one action that fills the list |
 | Error page | `.error` | Status, title, one sentence, one way back. Never reveals whether something exists |
 | Sign-in form | `.login` | One field, one button, nothing else |
+| Buttons | `.button`, `.button-primary`, `.button-danger`, `.button-text` | Native links and buttons with visible keyboard focus |
+| Forms | `.form` | Labels, hints and errors in a single column |
+| Row actions | `.menu` | Native disclosure with permitted actions |
+| Selection | `.selection` | Checkboxes and a bulk action bar |
+| Notices | `.notice-error`, `.notice-success` | Icon and text above the content |
+| Toolbar | `.toolbar` | Page actions that wrap on narrow screens |
+| Tables | `.table` | Records stack below 640 px |
+| Upload | `.form` | Native file input and submit button |
+| Destination picker | `.picker` | Directory rows and breadcrumbs submit the current selection |
 
 ## 5. Management components
 
-The embedded theme implements buttons, forms, menus, selection, notices,
-the toolbar, tables and upload forms for writable sessions. The file page
-and server overview remain reserved. Permission checks run on the server.
+Section 4 lists the implemented components. The file page and server
+overview remain reserved. Permission checks run on the server.
 The management stylesheet changes the asset hash in the anonymous fixtures.
 
 ### Buttons: `.button`
@@ -191,6 +203,15 @@ is an example, not a label. Use native controls: `select`, `checkbox`, `radio`,
 `input type="date"`. Optional fields say "optional"; required ones are unmarked.
 A failed submission renders the form again with the entered values (never
 secrets) and focuses the first invalid field with `autofocus`.
+
+### Destination picker: `.picker`
+
+Use the picker to choose a directory within a form. Ordinary navigation uses
+links. The breadcrumbs wrap on narrow screens and long directory names wrap
+inside their rows. Each row is a native submit button. Tab reaches the visible
+buttons and Enter on a row browses that directory. A visually hidden first
+submit button makes Enter in the text field submit "Move here". The server
+renders each location with the same selection, without JavaScript.
 
 ### Row actions: `.menu`
 
@@ -349,3 +370,4 @@ between the theme and this document is a defect in one of them.
 | 2026-12-25 | The existing theme is the baseline; new functions extend it instead of starting a separate admin interface | Keeps one small set of styles and an unchanged public index |
 | 2026-12-25 | JavaScript is allowed as progressive enhancement only | Upload progress, copying and drag-and-drop need it; nothing else should depend on it |
 | 2026-12-25 | The sign-in field keeps its `--border` edge until `.form` is implemented, then moves to `--border-strong` | The current edge is about 1.3:1 against its surroundings, below the 3:1 required of new controls |
+| 2026-12-26 | Management controls use native forms and disclosures without scripts | The stylesheet hash changes in the three anonymous fixtures |

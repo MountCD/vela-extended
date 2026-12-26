@@ -3,8 +3,11 @@
 package e2e
 
 import (
+	"bytes"
+	"mime/multipart"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -95,5 +98,68 @@ func TestWebSignInThroughNginx(t *testing.T) {
 	}
 	if !strings.Contains(logs, "POST /_vela/login") {
 		t.Errorf("sign-in not logged, so the test proves nothing:\n%s", logs)
+	}
+}
+
+func TestWebUploadThroughNginx(t *testing.T) {
+	var logs bytes.Buffer
+	ts, n, _ := setup(t, testutil.WithLogOutput(&logs), testutil.WithServerOptions(func(o *server.Options) { o.WebAuth = true; o.WebWrite = true }))
+	login := n.get("POST", n.https+"/_vela/login", "Content-Type", "application/x-www-form-urlencoded", "Sec-Fetch-Site", "same-origin", url.Values{"key": {ts.AdminKey}}.Encode())
+	cookies := (&http.Response{Header: login.header}).Cookies()
+	if login.status != 303 || len(cookies) != 1 {
+		t.Fatalf("login: %d", login.status)
+	}
+	cookie := cookies[0].Name + "=" + cookies[0].Value
+	form := n.get("GET", n.https+"/_vela/upload?directory=docs%2F&probe=QUERY_MARKER", "Cookie", cookie)
+	token := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(form.body)
+	if form.status != 200 || len(token) != 2 {
+		t.Fatalf("form: %d", form.status)
+	}
+	var body strings.Builder
+	writer := multipart.NewWriter(&body)
+	for _, field := range [][2]string{{"csrf", token[1]}, {"directory", "docs/"}, {"visibility", "private"}} {
+		if err := writer.WriteField(field[0], field[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const name = "body-only-name.txt"
+	file, err := writer.CreateFormFile("file", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := strings.Repeat("a", 5<<20)
+	if _, err := file.Write([]byte(content)); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	result := n.get("POST", n.https+"/_vela/upload?probe=QUERY_MARKER", "Cookie", cookie, "Sec-Fetch-Site", "same-origin", "Content-Type", writer.FormDataContentType(), body.String())
+	if result.status != 303 {
+		t.Fatalf("upload: %d", result.status)
+	}
+	// The filename becomes a legitimate request path only on the later download.
+	beforeDownload := n.logs() + logs.String()
+	if strings.Contains(beforeDownload, name) || !strings.Contains(beforeDownload, "POST /_vela/upload") {
+		t.Fatal("unexpected upload log")
+	}
+	path := n.https + "/docs/" + name
+	signed := n.get("GET", path, "Cookie", cookie)
+	anonymous := n.get("GET", path)
+	if signed.status != 200 || signed.body != content || anonymous.status != 404 {
+		t.Fatalf("download: %d, %d bytes, anonymous %d", signed.status, len(signed.body), anonymous.status)
+	}
+	for _, r := range []response{form, result, signed, anonymous} {
+		for _, key := range []string{"X-Content-Type-Options", "Strict-Transport-Security", "Cache-Control", "Vary"} {
+			if len(r.header.Values(key)) != 1 {
+				t.Errorf("%d: %s: %v", r.status, key, r.header.Values(key))
+			}
+		}
+	}
+	allLogs := n.logs() + logs.String()
+	for _, value := range []string{"QUERY_MARKER", token[1], cookies[0].Value, ts.AdminKey} {
+		if strings.Contains(allLogs, value) {
+			t.Fatal("sensitive data in logs")
+		}
 	}
 }

@@ -4,7 +4,7 @@ Instructions for agents that review or change this repository: the review agent 
 
 ## What Vela is
 
-Vela is a self-hosted file store with a Go server (`velad`) and CLI (`vela`). The server serves a REST API (`/api/v1`), a public HTML index with optional read-only web sign-in, direct URLs, expiring HMAC-signed links, and a recoverable trash. Metadata lives in SQLite; contents live in the local filesystem or a private R2/S3 bucket. Go owns all path, access, visibility, and caching decisions. Files stream directly by default; nginx accel is an explicit filesystem optimization.
+Vela is a self-hosted file store with a Go server (`velad`) and CLI (`vela`). The server serves a REST API (`/api/v1`), a public HTML index with optional web sign-in and opt-in management, direct URLs, expiring HMAC-signed links, and a recoverable trash. Metadata lives in SQLite; contents live in the local filesystem or a private R2/S3 bucket. Go owns all path, access, visibility, and caching decisions. Files stream directly by default; nginx accel is an explicit filesystem optimization.
 
 The specification is [`docs/SPEC.md`](docs/SPEC.md). Its section 21 records every deliberate deviation from the original text. If code and spec disagree, either the code is wrong or section 21 is missing an entry.
 
@@ -30,7 +30,7 @@ internal/ids        lower-case ULID generator
 internal/index      HTML index rendering, embedded theme, VELA_THEME_DIR overrides
 internal/keys       API key format: generate, parse, hash, constant-time verify
 internal/mimetype   content type detection and normalization
-internal/server     HTTP transport: routing, middleware, handlers, error mapping, delivery, web sign-in
+internal/server     HTTP transport: routing, middleware, handlers, error mapping, delivery, web sign-in, manage*.go for web management
 internal/service    business rules: visibility, scopes/prefixes, uploads, moves, trash, links, web sessions, janitor
 internal/sign       HMAC-SHA256 signatures of signed links
 internal/store      SQLite repositories (modernc.org/sqlite, no cgo), embedded migrations
@@ -119,7 +119,7 @@ The [management contract](docs/specs/webui-management.md) governs opt-in writes.
 
 1. Secrets are compared in constant time: API key hashes (`keys.Verify`), link signatures (`sign.Verify` via `hmac.Equal`), upload checksums.
 2. Private, expired, trashed and missing objects all answer **404** on the public side, never 403: existence is not disclosed. Signed-link failures are 404 too, except an expired `exp`, which is 410.
-3. API keys are accepted **only** from `Authorization: Bearer`, plus once in the body of the same-origin web sign-in form (`POST /_vela/login`, only with `VELA_WEB_AUTH`). There is no query parameter and no key cookie, so keys never reach URLs, logs or browser history: the session cookie carries a random ID whose SHA-256 is stored, never the key or anything derived from it.
+3. API keys are accepted **only** from `Authorization: Bearer`, plus once in the body of the same-origin web sign-in form (`POST /_vela/login`, only with `VELA_WEB_AUTH`). There is no query parameter and no key cookie, so keys never reach URLs, logs or browser history: the session cookie carries a random ID whose SHA-256 is stored, never the key or anything derived from it. Only uploads may send the session-bound CSRF token in `X-Vela-CSRF`.
 4. Keys, the `Authorization` header, signatures and query strings are never logged. In nginx every server block (the HTTP redirect server too) uses the query-free `vela_noquery` format, and signed links (`/s/`, `/_blobs/s/`) have the error log disabled, because nginx's error log always records the full request line. `test/e2e` checks the actual logs.
 5. Writes are atomic: content goes to `tmp/`, is size-limited and hashed while streaming, verified against `X-Vela-SHA256`, chmodded, fsynced and renamed into `blobs/`; every new directory and the shard are fsynced. Only then is the database row written. A failed transaction deletes the new blob. Content that loses its last reference (overwrite, purge, orphan) is never unlinked directly: the same transaction queues it in `blob_gc`, and `CollectBlobs` deletes it only after the grace period and a FULL WAL checkpoint (the durability barrier for `synchronous=NORMAL`), re-checking that nothing references it.
 6. **Key prefixes are checked on every operation**: list (narrowed for ancestors, 403 for unrelated paths), stat, download, create, upload, patch, delete, the move source **and target**, the restore target, trash listing (trash entries outside the prefix are 404), links create/list/revoke. Scopes: `ro` < `rw` < `admin`; purge needs `admin`; link listing needs `rw` because it returns working URLs.
@@ -130,7 +130,7 @@ The [management contract](docs/specs/webui-management.md) governs opt-in writes.
 11. API keys are managed only by `velad key ...` inside the container, never over HTTP.
 12. Paths are validated in one place (`api.CleanObjectPath`/`CleanPrefix`): NFC, no empty/dot segments, no control characters or backslashes, length limits, reserved first segments (`api`, `s`, `_vela`, `_blobs`, `healthz`, `robots.txt`, `favicon.ico`). Non-canonical API URLs are rejected rather than redirected.
 13. In accel mode, velad never sends `Cache-Control` directly (nginx would forward it *and* add the `X-Vela-Cache-Control` copy); the e2e test checks that every header arrives exactly once and nothing internal leaks.
-14. Web sessions (`docs/web-auth.md`) are read-only by default. Key sessions re-read their key on every request (revocation is immediate) and see only the anonymous view plus their key's prefix; elsewhere they get the anonymous answer, 404 included. Every response for a session is `private, no-store`, public responses vary by `Cookie`, sign-in and sign-out accept only same-origin POSTs, and failed sign-ins are rate limited per IP. While sign-in is enabled, every upload except raster images, audio, video, PDF and plain text is served with a CSP sandbox, because the origin holds the session cookie.
+14. Web sessions (`docs/web-auth.md`) are read-only by default. `VELA_WEB_WRITE=on` permits writes by `rw` and `admin` sessions within their prefixes. Recheck authority inside the transaction. Key sessions re-read their key on every request (revocation is immediate) and see only the anonymous view plus their key's prefix; elsewhere they get the anonymous answer, 404 included. Every response for a session is `private, no-store`, public responses vary by `Cookie`, sign-in and sign-out accept only same-origin POSTs, and failed sign-ins are rate limited per IP. While sign-in is enabled, every upload except raster images, audio, video, PDF and plain text is served with a CSP sandbox, because the origin holds the session cookie.
 15. Symlinks (`docs/SPEC-symlinks.md`) resolve one level, by object ID, to a file. The key prefix must cover the symlink's path and its target's current path, at creation and on every authenticated read (a target outside the prefix is `gone`, 404 to download, never 403). Anonymous delivery, the index, web sessions and signed links use the effective visibility, the stricter of the symlink's and its target's, and need a live target. Content is never written through a symlink (`409 is_symlink`), and symlinks never reference or queue blobs.
 
 ## What counts as a breaking change in API v1
@@ -151,7 +151,7 @@ Not breaking: new endpoints, new optional request fields or headers, new respons
 - Introduce cgo (the race detector in tests is the only exception).
 - Log query strings of signed links, or any key or signature.
 - Accept API keys anywhere but the `Authorization` header and the body of the web sign-in form.
-- Allow web writes outside the opt-in management contract, or serve uploads that browsers may run as documents without the sandbox while sign-in is enabled.
+- Allow web writes outside the opt-in management contract, bypass same-origin or CSRF checks, or serve uploads that browsers may run as documents without the sandbox while sign-in is enabled.
 - Let nginx make access decisions or serve `blobs/` outside the internal location.
 - Answer 403 where existence must stay hidden (public side, signed links).
 - Bypass `api` path validation or the service's prefix checks, including the target prefix check of symlinks.

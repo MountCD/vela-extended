@@ -63,8 +63,10 @@ path. The illustrated Let's Encrypt paths do not prescribe how to obtain
 certificates. Prepare certificates using your chosen tooling before enabling
 TLS. If using webroot challenges, create the chosen challenge directory.
 
-Keep `client_max_body_size` synchronized with `VELA_MAX_UPLOAD`. Each example
-streams API request bodies and file responses. Query-free access logging is
+The proxy limits the entire request body. Set `client_max_body_size` high
+enough for the sum of files in a web form plus multipart overhead. The upload
+queue sends one file per request. Vela applies `VELA_MAX_UPLOAD` to each file.
+Each example streams API and web form request bodies and file responses. Query-free access logging is
 used in both HTTP and HTTPS servers. Signed-link error logs are disabled;
 nginx's error log always includes the full request URI. Do not replace these
 with a default log format or add a proxy layer that logs signed queries.
@@ -78,8 +80,8 @@ unmodified examples in `nginx:stable` with temporary self-signed certificates;
 
 `caddy/Caddyfile` covers fs-direct and r2 (accel needs nginx). Caddy obtains
 and renews certificates itself, so no certbot or certificate paths are
-needed; ports 80 and 443 must reach it. Replace `store.example.com`, keep
-`max_size` for `/api/*` in sync with `VELA_MAX_UPLOAD`, and adjust the upstream
+needed; ports 80 and 443 must reach it. Replace `store.example.com`, set
+`max_size` for `/api/*` and `/_vela/*` using the same rule, and adjust the upstream
 if you changed `VELA_HOST_PORT`. The file filters queries and request headers
 out of both access and handler error logs; keep those filters if you change
 logging. Run `caddy validate` before reloading.

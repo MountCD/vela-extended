@@ -70,11 +70,18 @@ func (q reads) TrashByID(ctx context.Context, id string) (domain.TrashEntry, err
 
 // ListTrashGroups filters after grouping so a restricted key cannot see a
 // partial group or infer the number of entries outside its prefix.
-func (q reads) ListTrashGroups(ctx context.Context, within string) ([]domain.TrashGroup, error) {
-	rows, err := q.db.QueryContext(ctx, `SELECT CASE WHEN group_id = '' THEN id ELSE group_id END,
-		group_base, group_kind, min(original_path), count(*), max(deleted_at)
-		FROM trash GROUP BY 1, 2, 3
-		HAVING ? = '' OR (min(original_path) >= ? AND max(original_path) < ?) ORDER BY max(seq) DESC`, within, within, prefixUpper(within))
+func (q reads) ListTrashGroups(ctx context.Context, within string, before int64, limit int) ([]domain.TrashGroup, error) {
+	query := `SELECT CASE WHEN group_id = '' THEN id ELSE group_id END,
+  group_base, group_kind, min(original_path), count(*), max(deleted_at), max(seq)
+  FROM trash GROUP BY 1, 2, 3
+  HAVING (? = '' OR (min(original_path) >= ? AND max(original_path) < ?))`
+	args := []any{within, within, prefixUpper(within)}
+	if before > 0 {
+		query += " AND max(seq) < ?"
+		args = append(args, before)
+	}
+	query += " ORDER BY max(seq) DESC LIMIT ?"
+	rows, err := q.db.QueryContext(ctx, query, append(args, limit)...)
 	if err != nil {
 		return nil, fmt.Errorf("list trash groups: %w", err)
 	}
@@ -83,7 +90,7 @@ func (q reads) ListTrashGroups(ctx context.Context, within string) ([]domain.Tra
 	for rows.Next() {
 		var group domain.TrashGroup
 		var deleted int64
-		if err := rows.Scan(&group.ID, &group.Base, &group.Kind, &group.Path, &group.Count, &deleted); err != nil {
+		if err := rows.Scan(&group.ID, &group.Base, &group.Kind, &group.Path, &group.Count, &deleted, &group.Seq); err != nil {
 			return nil, fmt.Errorf("read trash group: %w", err)
 		}
 		group.DeletedAt = fromMS(deleted)

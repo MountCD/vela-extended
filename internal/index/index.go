@@ -1,13 +1,13 @@
-// Package index renders the public HTML index, error and sign-in pages.
+// Package index renders the public HTML index, error, sign-in and management pages.
 //
 // The default theme is embedded in the binary. Setting VELA_THEME_DIR
 // overrides any of its files by name (layout.html, index.html, error.html,
-// login.html, assets/...); everything not overridden falls back to the
+// login.html, manage.html, assets/...); everything not overridden falls back to the
 // embedded file.
 // Templates are parsed once at startup, so a broken custom theme stops the
 // server from starting instead of breaking pages at request time.
 //
-// The data passed to the templates (Page, ErrorPage and their parts) is
+// The data passed to the templates (Page, ErrorPage, ManagePage and their parts) is
 // the theme contract documented in docs/theme.md. Renaming or removing a field
 // breaks custom themes.
 package index
@@ -126,7 +126,22 @@ func Load(dir string) (*Theme, error) {
 	session := &Session{Prefix: "a/", SignOutURL: "/_vela/logout"}
 	anonymous := samplePage()
 	anonymous.SignInURL = "/_vela/login"
+	writable := sampleWritablePage()
+	normal := t.RenderIndex(io.Discard, writable)
+	writable.Session.Select = true
 	for _, check := range []error{
+		normal,
+		t.RenderIndex(io.Discard, writable),
+		t.RenderManage(io.Discard, ManagePage{Page: writable, Action: "metadata", Submit: "Save", Cancel: "/", Error: "Check the form.", Fields: []Field{
+			{Name: "title", Type: "text", Error: "Invalid title"},
+			{Name: "description", Type: "textarea"},
+			{Name: "visibility", Type: "select", Options: []Option{{Value: "private", Label: "Private"}}},
+			{Name: "choice", Type: "radio", Options: []Option{{Value: "yes", Label: "Yes"}}},
+			{Name: "enabled", Type: "checkbox"},
+			{Name: "file", Type: "file"},
+			{Name: "expiry", Type: "datetime-local"},
+			{Name: "revision", Type: "hidden"},
+		}}),
 		t.RenderIndex(io.Discard, anonymous),
 		t.RenderIndex(io.Discard, sampleSessionPage()),
 		t.RenderError(io.Discard, ErrorPage{Site: Site{Title: "x"}, Status: 404, Title: "Not found"}),
@@ -240,4 +255,18 @@ func render(w io.Writer, tmpl *template.Template, data any) error {
 	}
 	_, err := buf.WriteTo(w)
 	return err
+}
+
+func sampleWritablePage() Page {
+	page := sampleSessionPage()
+	page.Session.Write = true
+	page.Session.CSRF = "sample"
+	page.Can = Actions{Upload: true, NewDirectory: true, Select: true, EditDirectory: true}
+	for i := range page.Dirs {
+		page.Dirs[i].Can = Actions{Open: true, Select: true, EditDirectory: true, Rename: true, Move: true, Trash: true, EditVisibility: true}
+	}
+	for i := range page.Files {
+		page.Files[i].Can = Actions{Open: true, Select: true, Download: true, EditMetadata: true, Rename: true, Move: true, Trash: true, EditVisibility: true}
+	}
+	return page
 }

@@ -12,6 +12,7 @@ theme/
 ├── index.html
 ├── error.html
 ├── login.html
+├── manage.html
 └── assets/
     ├── style.css
     ├── favicon.svg
@@ -20,7 +21,7 @@ theme/
 
 Mount overrides read-only at a container path and set `VELA_THEME_DIR` to that
 path. `layout.html` defines `layout`; `index.html`, `error.html`, and
-`login.html` each define `content`. They are parsed separately with the shared
+`login.html` and `manage.html` each define `content`. They are parsed separately with the shared
 layout. The embedded
 layout also offers a `title` block. Templates use Go `html/template` escaping;
 object names and metadata remain untrusted text.
@@ -79,6 +80,25 @@ directories, and directories whose index is disabled, plus `symlink` on
 symlinks, which anonymous visitors see as plain files. Public regular files
 have no flag. Unknown flags render nothing, so themes may ignore them.
 
+The HTML-only `Can` field on `Page`, `Dir` and `File` contains server-provided
+`Actions`. Check `Open`, `Download`, `Rename`, `Move`, `Trash`, `EditMetadata`,
+`EditVisibility`, `EditDirectory`, `Upload`, `NewDirectory`, `Select`, `Drop`
+and `Share` individually. A read-only session has no actions. The server
+validates every request independently of the template.
+
+`manage.html` receives `ManagePage`, which embeds `Page`. It falls back to the
+embedded template when omitted. `Action` is relative to `/_vela/`, `Submit`
+is the button label and `Cancel` is a local URL. Post `Session.CSRF` as `csrf`,
+`Target` as `path` and each item in `Entries` as `selected`. `Error` and
+`Info` carry the form message and facts. `Fields` contains `Name`, `Label`,
+`Type`, `Value`, `Options`, `Hint`, `Error`, `Required`, `Autofocus` and
+`MaxLength`. Each option has `Value`, `Label` and `Hint`. `Picker`, `Trash`
+and `Results` carry destination choices, trash groups and upload outcomes.
+
+Startup checks render the index with write controls and selection enabled
+in separate passes. They also render a management form with an error and
+all eight field types.
+
 Error pages receive `ErrorPage`: `Site`, `Status` (int), `Title`, `Message`
 (strings), `GeneratedAt` (UTC `time.Time`), `Version` (string), `Session`, and
 `SignInURL`. `NoIndex` and `RootDisabled` are also available to the shared
@@ -87,7 +107,7 @@ layout and default false on error pages. The sign-in page receives
 (message of a failed attempt), `NoIndex` (true), `RootDisabled`,
 `GeneratedAt`, `Version`, `Session`, and `SignInURL`: every field Page and
 ErrorPage share, so an existing layout also renders the sign-in page. Its form must post a single `key` field to
-`Action`. The shared layout must work with Page, ErrorPage, and LoginPage;
+`Action`. The shared layout must work with Page, ErrorPage, LoginPage, and ManagePage;
 page-specific fields belong in their individual content/title templates.
 
 ## Helpers and browser constraints

@@ -11,14 +11,14 @@ entry below. Sessions of the final review end with `done`.
 | 00.1 Green baseline | approved | 08e257b–d432507 | |
 | 00.2 Browser test harness | approved | 59e09a8–5042971 | [Review](../../reviews/00-2.md) |
 | 00 plan review | approved | 515cfe7–499eed7 | [Review](../../reviews/00-plan.md) |
-| 01.1 Authority and pipeline | open | | |
-| 01.2 Page model and components | open | | |
-| 01.3 Directories and upload | open | | |
-| 01.4 Rename and move | open | | |
-| 01.5 Metadata, visibility, settings | open | | |
-| 01.6 Selection and trash | open | | |
-| 01.7 Browser tests and documentation | open | | |
-| 01 plan review | open | | |
+| 01.1 Authority and pipeline | approved | 573e763–cb1e0e4 | [Review](../../reviews/01-1.md) |
+| 01.2 Page model and components | approved | d0bc68f–b86c2e7 | [Review](../../reviews/01-2.md) |
+| 01.3 Directories and upload | approved | fac15c1–d03bff4 | [Review](../../reviews/01-3.md) |
+| 01.4 Rename and move | approved | 649b9de–af6c613 | [Review](../../reviews/01-4.md) |
+| 01.5 Metadata, visibility, settings | approved | 3999032–ac5a71a | [Review](../../reviews/01-5.md) |
+| 01.6 Selection and trash | approved | 24ce03b–6d1167f, eed39c8, a33e86f | [Review](../../reviews/01-6.md) |
+| 01.7 Browser tests and documentation | approved | 97254c7–e21970f | [Review](../../reviews/01-7.md) |
+| 01 plan review | approved | 573e763–18b0268 | [Follow-up](#notes-for-later-stages) |
 | 02.1 Page contract | open | | |
 | 02.2 Upload queue | open | | |
 | 02.3 Dropping files and folders | open | | |
@@ -68,6 +68,133 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 01 plan review approved — Follow-up closed P01-R1 through P01-R4 in
+  12d6a29, 279c08c, 247fd69 and 05df48d. Browser regressions in 18b0268
+  cover stale visibility forms, scoped edits and directory settings retries.
+  Passed `make test` with `GOMAXPROCS=4`, `make lint`, `make check-neutrality`
+  and all 25 WebUI tests. The follow-up did not run Docker E2E, S3,
+  legacy CLI compatibility, REST response comparisons, the full race
+  scenario matrix or D1–D12 mutation checks.
+
+- 01.7 approved — Browser tests use Chromium without scripts for management flows
+  and a script-enabled project for axe. The six viewport and theme combinations
+  cover normal, selection and virtual indexes, forms, picker and trash.
+- 01.6 approved — Follow-up review closed P01.6-R1 in a33e86f.
+  The owner confirmed that a move selection can open its form before
+  checking existence. The transaction validates submitted paths. Immediate
+  trash actions validate on dispatch. Missing paths are identified for web
+  selections with multiple entries. Directory metadata applies to descendants.
+  Trash group lookups check every remaining member. When the original parent
+  lies outside the prefix, the listing and redirect use the key prefix.
+
+- 01.5 approved — Follow-up review closed both findings. Metadata normalizes
+  line endings before validation, including at the 4096-character limit.
+  Visibility checks a digest of selected IDs inside the write transaction.
+  A changed selection returns 412 and refreshes the form. Passed make test,
+  make lint, make check-neutrality and all six make test-webui tests.
+
+- 01.5 — Metadata compares normalized tags and UTC minutes. RFC3339
+  submissions remain accepted. The field error test checks textarea attributes
+  too. Visibility uses the service selection for count and common visibility
+  and checks ID and revision for a single file. Root settings submit an empty
+  path. Passed make test, make lint, make check-neutrality and all six
+  make test-webui tests.
+
+- 01.4 approved — All five findings are closed through af6c613.
+  The follow-up review confirmed R4 and R5. Directory rename checks
+  stored children, including expired files and broken links. The scoped
+  HTTP test compares both 409 responses before and after target deletion.
+  A second service uploads a child just before Update. Passed make test,
+  make lint, make check-neutrality and all six make test-webui tests.
+
+- 01.4 follow-up — P01.4-R1 through R3 fixed. Please recheck these three
+  findings. Directory renames now check the destination inside the write
+  transaction. Unchanged names use a read-only version check. Valid paths
+  are normalized before comparison. Passed make test, make lint, make
+  check-neutrality and make test-webui, including Enter in Chromium with
+  scripts on and off.
+
+- 01.4 — Rename uses MoveBatch with ID and revision for files and
+  symlinks. The name check reuses directory creation's conflict messages.
+  The picker opens at the source parent. Its breadcrumbs stop at the key
+  prefix. Browsing retains the submitted paths without resolving them,
+  including the large form fixture. On submission CountSelection checks
+  the selection and MoveBatch resolves the sources again in the transaction.
+  A typed destination takes precedence over at. A browse button takes
+  precedence over go. Both the picker and the write check directory access.
+  The HTTP tests cover stale forms, 1000 selections, rollback, policies
+  and signed links. Passed make test, make lint, make check-neutrality
+  and make test-webui (four existing sign-in and selection tests).
+
+- 01.3 approved — All three findings are closed through d03bff4.
+  Ancestors outside the key prefix keep ordinary links. JSON 413 returns
+  the error and all processed results. Upload counts require decimal digits.
+  All stage checks passed and the reviewer reran the targeted race tests.
+
+- 01.3 — Initial review. On f0303f4, make test, make lint, make
+  check-neutrality, make test-webui, make test-e2e, make validate-examples
+  and make test-s3 passed. The nginx upload test reproduced a 413 before
+  the proxy fix. It now checks a 5 MiB private upload, delivery, headers
+  and logs. Check the filename before issuing a download because the path
+  legitimately appears in the access log on GET.
+  Virtual directories use IndexFor until the nearest ancestor with content.
+  A file with the same name leaves the virtual page empty but blocks creation.
+  Directory creation checks Stat and IndexFor and stores no directory row.
+  The upload form uses the hidden directory and omits apply. JSON request
+  failures use the error envelope, including too_large at 413. HTML shows
+  the per-file table on an oversized upload. The existing inaccessible
+  ancestor rule still hides HTML conflicts with a themed 404.
+  Multipart filenames use Part.FileName. The service handles limits,
+  hashing, storage and cleanup. The tests cover early termination, the
+  committed first file on interruption, and cleanup on revocation.
+  The local tag 01.2-approved marks the preceding approval at 179a142.
+
+- 01.2 approved — All three findings are closed through b86c2e7.
+  The draft keeps its revision after validation errors. A 412 shows the
+  current stored values and revision. The form links validation errors
+  to fields and focuses the first invalid input. Button variants and
+  native control sizes were checked in Chromium. All stage checks passed.
+  In 01.6, check the combined tag limit when adding tags to a selection.
+
+- 01.2 — Initial review. On clean commit 1236b1f, `make test`,
+  `make lint`, `make check-neutrality` and `make test-webui` passed.
+  The original drag test failed when the script was removed. The owner approved
+  moving it to 02.4.1. The original assertions are in
+  [drag.stage-2.4.1.js](../../test/webui/drag.stage-2.4.1.js). Task 02.4.1
+  restores Playwright discovery by renaming it to drag.spec.js. The four
+  active browser tests passed with scripts enabled and disabled.
+  The only difference in the three anonymous fixtures is the CSS hash.
+  The title still compares the display path with "/" for the root title.
+  Permission checks use server-provided actions. Directory rows omit file
+  actions and file rows omit directory settings. The shared menu receives
+  the CSRF token through the row. Hidden inputs keep server values and 412
+  responses show current values. The compatibility test uses the release
+  template from 7d7880f. Contrast on the surface in light and dark schemes
+  respectively is 5.46 and 7.59 for danger, 5.94 and 10.85 for warning,
+  6.11 and 10.07 for success.
+
+- 01.1 approved — All seven findings are closed through cb1e0e4.
+  Successful web uploads return the stored NFC path. The fixes bring forward the
+  per-file results table, trash navigation and Select all link. Keep
+  those behaviors when changing templates. Drag moves now post to move,
+  while bulk opens the selection form. Directory permission checks use
+  CheckDirectoryWrite without loading the public subtree.
+
+- 01.1 — Based on master merge 57f4107 (PR #2). All five tasks are ready
+  for independent review. At 22c3a09, build, vet, test, lint, check-neutrality,
+  test-webui, test-e2e, validate-examples and test-s3 passed on a clean tree.
+  The first S3 run overlapped a test edit and was superseded by the clean run.
+  The authority tests change the SQLite key immediately before Update and
+  use data_version on that same connection to detect unintended commits.
+  Call sites in manage.go followed the new service signatures. public.go
+  dispatches exact management paths even with writes off so denied POSTs
+  receive the themed 404 before method checks. TestWebManagement now posts
+  to directory/new. The old directory POST is covered as 405. The existing
+  toolbar's GET with new=1 still opens the form until 01.3 switches the link.
+  No templates changed. Later stages must wire identity fields into the forms,
+  complete per-file upload responses and add trash navigation. Unknown errors
+  log the request ID and error type to avoid logging submitted paths.
 
 - 00 plan review — Approved after independent verification of 499eed7.
   Custom theme overrides work with web writes off. Embedded management

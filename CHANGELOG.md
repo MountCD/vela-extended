@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- Enable browser file management with `VELA_WEB_WRITE=on` and
+  `VELA_WEB_AUTH=on`. Write-capable sessions can upload, organize files,
+  edit metadata and visibility, and restore trash groups without scripts.
+
 ## v0.11.1 — 2026-12-21
 
 ### Fixed

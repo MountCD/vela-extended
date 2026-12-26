@@ -23,13 +23,13 @@ const indexCSP = "default-src 'self'; style-src 'self'; img-src 'self' data:; ba
 // and no path is ever answered with a cleaning redirect.
 func (s *Server) servePublic(w http.ResponseWriter, r *http.Request) {
 	ri := info(r)
-	if s.opts.WebAuth {
-		action := strings.TrimPrefix(r.URL.Path, "/_vela/")
-		if _, ok := managementRoutes[action]; ok && s.opts.WebWrite && strings.HasPrefix(r.URL.Path, "/_vela/") {
-			ri.route = "web-management"
-			s.manage(w, r, action)
+	if name, ok := strings.CutPrefix(r.URL.Path, "/_vela/"); ok {
+		if action, ok := manageActions[name]; ok {
+			s.manage(w, r, name, action)
 			return
 		}
+	}
+	if s.opts.WebAuth {
 		switch r.URL.Path {
 		case loginPath:
 			ri.route = "login"
@@ -97,7 +97,8 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 		dirs = append(dirs, index.DirEntry{Path: d.Path, Count: d.Count, UpdatedAt: d.UpdatedAt, Title: d.Title, Description: d.Description,
 			Hidden: d.Hidden, IndexOff: d.IndexOff})
 	}
-	page := index.BuildPage(s.site(), s.opts.Version, listing.Prefix, dirs, listing.Files, s.opts.Clock.Now(), s.managementSession(r, viewer))
+	view := s.managementSession(r, viewer)
+	page := index.BuildPage(s.site(), s.opts.Version, listing.Prefix, dirs, listing.Files, s.opts.Clock.Now(), view, managementActions(view, viewer))
 	page.ApplyPolicies(listing.Policies)
 	page.SignInURL = s.signInURL(r, viewer)
 
@@ -271,7 +272,7 @@ func (s *Server) publicError(w http.ResponseWriter, r *http.Request, status int,
 		h.Set("Cache-Control", "no-cache")
 	}
 	viewer := s.session(r)
-	s.htmlHeaders(h, viewer != nil)
+	s.htmlHeaders(h, viewer != nil || strings.HasPrefix(info(r).route, "manage-"))
 	var buf bytes.Buffer
 	err := s.theme.RenderError(&buf, index.ErrorPage{
 		Site: s.site(), Status: status, Title: title, Message: msg,
