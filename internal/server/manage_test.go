@@ -501,3 +501,23 @@ func TestWebTrashRemainingMembers(t *testing.T) {
 		}
 	}
 }
+
+func TestTrashDirectoryOutsidePrefix(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.Key(t, "team", api.ScopeRW, "archive/team/"))
+	h.upload("archive/team/note", "data")
+	group, err := h.ts.Service.TrashBatch(t.Context(), service.Principal{Scope: api.ScopeAdmin}, []string{"archive/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []string{"/_vela/trash", "/_vela/trash/restore?id=" + group.ID} {
+		page := h.as(cookie, "GET", route)
+		expectStatus(t, page, 200)
+		if bytes.Contains(page.body, []byte(">archive/")) || !bytes.Contains(page.body, []byte(">Directory")) {
+			t.Errorf("unexpected group name on %s", route)
+		}
+	}
+	restored := h.postManagement(cookie, "trash/restore", url.Values{"id": {group.ID}})
+	expectStatus(t, restored, 303)
+	expectStatus(t, h.as(cookie, "GET", "/archive/team/note"), 200)
+}

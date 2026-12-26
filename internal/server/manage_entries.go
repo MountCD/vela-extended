@@ -285,7 +285,7 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 		if err != nil {
 			return err
 		}
-		page.Info = append(page.Info, fmt.Sprintf("%s (%d)", trashGroupView(group).Name, group.Count))
+		page.Info = append(page.Info, fmt.Sprintf("%s (%d)", trashGroupView(p, group).Name, group.Count))
 		hidden("id", values.Get("id"))
 		field("directory", "Restore to", "")
 		page.Fields[len(page.Fields)-1].Hint = "Leave empty to use the original location."

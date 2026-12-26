@@ -18,23 +18,27 @@ func (s *Server) trashFields(r *http.Request, p service.Principal, page *index.M
 	}
 	page.Trash = &index.TrashView{Before: before, Next: next}
 	for _, g := range groups {
-		row := trashGroupView(g)
-		if !p.Covers(g.Base) {
-			row.Location = "/" + p.Prefix
-		}
-		page.Trash.Groups = append(page.Trash.Groups, row)
+		page.Trash.Groups = append(page.Trash.Groups, trashGroupView(p, g))
 	}
 	return nil
 }
 
-func trashGroupView(g service.TrashGroup) index.Group {
+func trashGroupView(p service.Principal, g service.TrashGroup) index.Group {
 	name := api.BaseName(g.Path)
 	if g.Kind == "directory" {
-		name += "/"
+		// A group can retain only files below a narrower key prefix.
+		if p.Covers(g.Path) {
+			name += "/"
+		} else {
+			name = "Directory"
+		}
 	}
 	if g.Kind == "selection" {
 		name = fmt.Sprintf("%d selected entries", g.Count)
 	}
 	location := "/" + g.Base
+	if !p.Covers(g.Base) {
+		location = "/" + p.Prefix
+	}
 	return index.Group{ID: g.ID, Name: name, Location: location, Count: g.Count, DeletedAt: g.DeletedAt}
 }
