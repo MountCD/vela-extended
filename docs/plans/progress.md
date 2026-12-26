@@ -15,7 +15,7 @@ entry below. Sessions of the final review end with `done`.
 | 01.2 Page model and components | approved | d0bc68f–b86c2e7 | [Review](../../reviews/01-2.md) |
 | 01.3 Directories and upload | approved | fac15c1–d03bff4 | [Review](../../reviews/01-3.md) |
 | 01.4 Rename and move | approved | 649b9de–af6c613 | [Review](../../reviews/01-4.md) |
-| 01.5 Metadata, visibility, settings | changes required | 3999032–470eec2 | [Review](../../reviews/01-5.md) |
+| 01.5 Metadata, visibility, settings | approved | 3999032–ac5a71a | [Review](../../reviews/01-5.md) |
 | 01.6 Selection and trash | open | | |
 | 01.7 Browser tests and documentation | open | | |
 | 01 plan review | open | | |
@@ -68,6 +68,12 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 01.5 approved — Follow-up review closed both findings. Metadata normalizes
+  line endings before validation, including at the 4096-character limit.
+  Visibility checks a digest of selected IDs inside the write transaction.
+  A changed selection returns 412 and refreshes the form. Passed make test,
+  make lint, make check-neutrality and all six make test-webui tests.
 
 - 01.5 — Metadata compares normalized tags and UTC minutes. RFC3339
   submissions remain accepted. The field error test checks textarea attributes
