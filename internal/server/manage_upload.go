@@ -26,9 +26,17 @@ func uploadJSON(r *http.Request) bool {
 }
 
 func uploadJSONError(w http.ResponseWriter, status int, code, message string) {
+	writeUploadError(w, status, code, message, nil)
+}
+
+func writeUploadError(w http.ResponseWriter, status int, code, message string, results []uploadResult) {
+	response := map[string]any{"error": map[string]string{"code": code, "message": message}}
+	if len(results) > 0 {
+		response["results"] = results
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": code, "message": message}})
+	_ = json.NewEncoder(w).Encode(response)
 }
 
 func (s *Server) webUpload(m *manageRequest) {
@@ -130,7 +138,7 @@ func (s *Server) webUpload(m *manageRequest) {
 			w.Header().Set("Connection", "close")
 			status = http.StatusRequestEntityTooLarge
 			if jsonResponse {
-				uploadJSONError(w, status, result.Code, result.Error)
+				writeUploadError(w, status, result.Code, result.Error, results)
 				return
 			}
 			break

@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -104,6 +105,9 @@ func TestUploadStreamLimits(t *testing.T) {
 	cookie := h.session(h.ts.AdminKey)
 	for _, accept := range []string{"application/json", "text/html"} {
 		body, writer := uploadBody(t, cookie)
+		if accept == "application/json" {
+			uploadPart(t, writer, "first", "ok")
+		}
 		uploadPart(t, writer, "big", strings.Repeat("x", 2<<20))
 		uploadPart(t, writer, "later", "no")
 		if err := writer.Close(); err != nil {
@@ -120,8 +124,27 @@ func TestUploadStreamLimits(t *testing.T) {
 		if rec.Code != 413 || rec.Header().Get("Connection") != "close" || total-body.Len() > limit+(1<<20) {
 			t.Fatalf("status %d, headers %v, bytes read %d", rec.Code, rec.Header(), total-body.Len())
 		}
-		if accept == "application/json" && !strings.Contains(rec.Body.String(), `"code":"too_large"`) {
-			t.Fatal(rec.Body.String())
+		if accept == "application/json" {
+			var response struct {
+				Error   struct{ Code, Message string }
+				Results []struct {
+					Name, Path, Code, Error string
+					Success                 bool
+				}
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+				t.Fatal(err)
+			}
+			if response.Error.Code != "too_large" || response.Error.Message == "" || len(response.Results) != 2 {
+				t.Fatal(rec.Body.String())
+			}
+			first, second := response.Results[0], response.Results[1]
+			if !first.Success || first.Path != "docs/first" || first.Name != "first" ||
+				second.Success || second.Name != "big" || second.Path != "docs/big" ||
+				second.Code != response.Error.Code || second.Error != response.Error.Message {
+				t.Fatal(rec.Body.String())
+			}
+			expectStatus(t, h.as(cookie, "GET", "/docs/first"), 200)
 		}
 	}
 	expectStatus(t, h.as(cookie, "GET", "/docs/later"), 404)
