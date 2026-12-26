@@ -263,6 +263,9 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 		if !values.Has("revision") {
 			return "", "", invalid
 		}
+		if err := validateFormText(values); err != nil {
+			return "", "", err
+		}
 		patch := api.DirPolicyPatch{Title: api.Some(values.Get("title")), Description: api.Some(values.Get("description")), Index: api.Some(api.IndexMode(values.Get("index"))), NoIndex: api.Some(api.IndexMode(values.Get("noindex"))), Hidden: api.Some(values.Get("hidden") == "true")}
 		_, err = s.svc.PatchDir(ctx, p, selected[0], patch, service.DirWriteOptions{IfMatch: revision, IfNoneMatch: revision == 0})
 	case "visibility", "metadata":
@@ -279,6 +282,9 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 			if single {
 				if revision <= 0 {
 					return "", "", invalid
+				}
+				if err := validateFormText(values); err != nil {
+					return "", "", err
 				}
 				patch.Title = api.Some(values.Get("title"))
 				patch.Description = api.Some(values.Get("description"))
@@ -318,6 +324,18 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 		return "", "", invalid
 	}
 	return directory, "", err
+}
+
+// Validate the text before submitting the patch so the form can identify
+// the input that failed the same checks used by the service.
+func validateFormText(values url.Values) error {
+	if err := api.ValidateTitle(values.Get("title")); err != nil {
+		return fieldError("title", err.Error())
+	}
+	if err := api.ValidateDescription(values.Get("description")); err != nil {
+		return fieldError("description", err.Error())
+	}
+	return nil
 }
 
 // The revision belongs to the submitted draft. Pairing it with a newly

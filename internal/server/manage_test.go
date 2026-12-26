@@ -254,3 +254,35 @@ func checkFieldError(t *testing.T, page resp, name, message string) {
 		t.Fatalf("expected a field error for %s", name)
 	}
 }
+
+func TestManagementTextFieldErrors(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.AdminKey)
+	object := h.upload("docs/note", "text")
+	for _, route := range []struct {
+		action, path, revision string
+	}{
+		{"metadata", "docs/note", fmt.Sprint(object.Revision)},
+		{"directory/edit", "docs/", "0"},
+	} {
+		for _, field := range []struct {
+			name  string
+			limit int
+		}{
+			{"title", api.MaxTitleRunes},
+			{"description", api.MaxDescriptionRunes},
+		} {
+			t.Run(route.action+"/"+field.name, func(t *testing.T) {
+				values := url.Values{
+					"csrf": {manageToken(cookie)}, "apply": {"1"}, "path": {route.path},
+					"revision": {route.revision}, "index": {"inherit"}, "noindex": {"inherit"},
+					field.name: {strings.Repeat("x", field.limit+1)},
+				}
+				page := h.do("POST", "/_vela/"+route.action, "", strings.NewReader(values.Encode()), "Cookie", cookie, "Content-Type", "application/x-www-form-urlencoded", "Sec-Fetch-Site", "same-origin")
+				expectStatus(t, page, 422)
+				message := fmt.Sprintf("%s is %d characters long (max %d).", strings.ToUpper(field.name[:1])+field.name[1:], field.limit+1, field.limit)
+				checkFieldError(t, page, field.name, message)
+			})
+		}
+	}
+}
