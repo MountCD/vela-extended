@@ -226,7 +226,14 @@ type DirWriteOptions struct {
 	IfNoneMatch bool
 }
 
-func dirWritePrefix(p Principal, raw string) (string, error) {
+// CheckDirectoryWrite checks authority for a directory, including a virtual
+// directory. Only editing the root's policy requires the admin scope.
+func (s *Service) CheckDirectoryWrite(p Principal, raw string) error {
+	_, err := p.writablePrefix(raw)
+	return err
+}
+
+func (p Principal) writablePrefix(raw string) (string, error) {
 	prefix, err := api.CleanPrefix(raw)
 	if err != nil {
 		return "", pathError(err)
@@ -235,6 +242,14 @@ func dirWritePrefix(p Principal, raw string) (string, error) {
 		return "", err
 	}
 	if err := p.checkPath(prefix); err != nil {
+		return "", err
+	}
+	return prefix, nil
+}
+
+func dirWritePrefix(p Principal, raw string) (string, error) {
+	prefix, err := p.writablePrefix(raw)
+	if err != nil {
 		return "", err
 	}
 	if prefix == "" {

@@ -66,7 +66,7 @@ func (s *Server) webUpload(m *manageRequest) {
 			return
 		}
 		if len(results) == 0 {
-			if _, err := s.svc.ShowDir(r.Context(), p, directory); err != nil {
+			if err := s.svc.CheckDirectoryWrite(p, directory); err != nil {
 				s.manageLookupFailure(m, err)
 				return
 			}

@@ -59,7 +59,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 		s.manageMissing(w, r)
 		return
 	}
-	if _, err := s.svc.ShowDir(r.Context(), *p, directory); err != nil {
+	if err := s.svc.CheckDirectoryWrite(*p, directory); err != nil {
 		s.manageLookupFailure(m, err)
 		return
 	}

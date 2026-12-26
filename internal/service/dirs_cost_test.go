@@ -80,3 +80,23 @@ func TestDisabledIndexUsesBoundedExistence(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckDirectoryWriteSkipsSubtree(t *testing.T) {
+	e := newEnv(t)
+	e.put("docs/visible", "public", api.Public)
+	counts := &publicReadCounts{}
+	service.DecorateStore(e.svc, func(real service.Store) service.Store { counts.Store = real; return counts })
+	p := service.Principal{Scope: api.ScopeRW, Prefix: "docs/"}
+	for _, prefix := range []string{"docs/", "docs/virtual/"} {
+		if err := e.svc.CheckDirectoryWrite(p, prefix); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantErr(t, e.svc.CheckDirectoryWrite(p, "other/"), service.ErrForbidden)
+	wantErr(t, e.svc.CheckDirectoryWrite(p, "docs/../"), service.ErrInvalidPath)
+	p.Scope = api.ScopeRO
+	wantErr(t, e.svc.CheckDirectoryWrite(p, "docs/"), service.ErrForbidden)
+	if counts.listings != 0 || counts.existence != 0 || counts.stats != 0 {
+		t.Fatalf("directory authority scanned metadata: %+v", counts)
+	}
+}
