@@ -320,6 +320,10 @@ footer.site a:hover, .signout button:hover { color: var(--text); text-decoration
 .form, .form label { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .form { max-width: 420px; gap: 16px; overflow-wrap: anywhere; }
 .form p { margin: 0; }
+.picker-default { position: absolute; clip-path: inset(100%); }
+.picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.picker .toolbar { justify-content: flex-start; }
+.picker > button { text-align: left; overflow-wrap: anywhere; }
 h1 { font-size: 22px; overflow-wrap: anywhere; }
 .button:focus-visible, .form :focus-visible, .menu :focus-visible, .managed input:focus-visible {
   outline: 2px solid var(--accent);

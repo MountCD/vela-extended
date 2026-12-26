@@ -26,10 +26,19 @@
 {{end}}
 {{else}}
 <form class="form" action="/_vela/{{.Action}}" method="post" {{if eq .Action "upload"}}enctype="multipart/form-data"{{end}}>
+{{if .Picker}}<button class="picker-default" name="go" value="1" tabindex="-1" aria-hidden="true">Move here</button>{{end}}
 <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
 {{if .Target}}<input type="hidden" name="path" value="{{.Target}}"><p>{{.Target}}</p>{{end}}
 {{range $i,$path:=.Entries}}<input type="hidden" name="selected" value="{{$path}}">{{if lt $i 10}}<p>{{$path}}</p>{{end}}{{end}}
 {{if .MoreEntries}}<p>and {{.MoreEntries}} more</p>{{end}}
+{{with .Picker}}
+<input type="hidden" name="at" value="{{.At}}">
+<div class="picker">
+<strong>Destination</strong>
+<div class="toolbar">{{range .Crumbs}}<button class="button button-text" name="browse" value="{{.Prefix}}">{{.Name}}</button>{{end}}</div>
+{{range .Dirs}}<button class="button" name="browse" value="{{.Prefix}}">{{.Name}}</button>{{end}}
+</div>
+{{end}}
 {{range .Fields}}
 {{if eq .Type "hidden"}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
 {{else}}
@@ -46,7 +55,7 @@
 {{if eq .Type "radio"}}</fieldset>{{end}}
 {{end}}{{end}}
 {{range .Info}}<p>{{.}}</p>{{end}}
-<div class="toolbar"><button class="button button-primary">{{.Submit}}</button><a class="button" href="{{.Cancel}}">Cancel</a></div>
+<div class="toolbar"><button class="button button-primary"{{if .Picker}} name="go" value="1"{{end}}>{{.Submit}}</button><a class="button" href="{{.Cancel}}">Cancel</a></div>
 </form>
 {{end}}
 {{end}}

@@ -83,3 +83,56 @@ func TestWebRename(t *testing.T) {
 	cookie = h.session(h.ts.Key(t, "restricted", api.ScopeRW, "archive/"))
 	expectStatus(t, post("archive/", "other", "", 0), 404)
 }
+
+func TestWebMovePicker(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.Key(t, "scoped", api.ScopeRW, "team/"))
+	h.upload("team/source/child", "x")
+	h.upload("team/other/deep/file", "x")
+	h.upload("outside/file", "x")
+	form := h.as(cookie, "GET", "/_vela/move?path=team/source/")
+	expectStatus(t, form, 200)
+	for _, value := range []string{`name="selected" value="team/source/"`, `name="browse" value="team/other/"`, `name="at" value="team/"`} {
+		if !bytes.Contains(form.body, []byte(value)) {
+			t.Error(value)
+		}
+	}
+	if bytes.Contains(form.body, []byte(`name="browse" value="team/source/"`)) || bytes.Contains(form.body, []byte("outside")) {
+		t.Fatal("unexpected directory")
+	}
+	if bytes.Index(form.body, []byte(`name="go"`)) >= bytes.Index(form.body, []byte(`name="browse"`)) {
+		t.Fatal("wrong default button")
+	}
+	values := url.Values{"selected": {"team/source/"}, "at": {"team/"}}
+	for _, at := range []string{"team/other/", "team/other/deep/", "team/"} {
+		values.Set("browse", at)
+		page := h.postManagement(cookie, "move", values)
+		expectStatus(t, page, 200)
+		if !bytes.Contains(page.body, []byte(`name="at" value="`+at+`"`)) || !bytes.Contains(page.body, []byte(`name="selected" value="team/source/"`)) {
+			t.Fatal("lost selection or location")
+		}
+	}
+	values.Set("browse", "outside/")
+	expectStatus(t, h.postManagement(cookie, "move", values), 404)
+	values.Del("browse")
+	values.Set("at", "")
+	expectStatus(t, h.postManagement(cookie, "move", values), 404)
+	values.Set("at", "team/")
+	values.Set("action", "move")
+	values.Del("selected")
+	for i := range 1000 {
+		path := fmt.Sprintf("team/item%d", i)
+		h.upload(path, "x")
+		values.Add("selected", path)
+	}
+	page := h.postManagement(cookie, "bulk", values)
+	expectStatus(t, page, 200)
+	values.Set("browse", "team/other/")
+	page = h.postManagement(cookie, "move", values)
+	expectStatus(t, page, 200)
+	for _, path := range values["selected"] {
+		if !bytes.Contains(page.body, []byte(`name="selected" value="`+path+`"`)) {
+			t.Fatal(path)
+		}
+	}
+}

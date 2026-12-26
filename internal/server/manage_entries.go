@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -76,7 +77,8 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 		page.Target = ""
 		page.Submit = "Create directory"
 	}
-	if target == "" {
+	if target == "" || action == "move" {
+		page.Target = ""
 		page.Entries = selected
 	}
 	status := http.StatusOK
@@ -109,7 +111,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 			return
 		}
 	}
-	if r.Method == http.MethodPost && status != http.StatusPreconditionFailed {
+	if r.Method == http.MethodPost && status != http.StatusPreconditionFailed && (!bulk || action != "move") {
 		applySubmittedFields(page.Fields, values)
 	}
 	if invalidField != "" {
@@ -139,7 +141,7 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 	hidden := func(name, value string) {
 		page.Fields = append(page.Fields, index.Field{Name: name, Value: value, Type: "hidden"})
 	}
-	if page.Action != "upload" && page.Action != "rename" {
+	if page.Action != "upload" && page.Action != "rename" && page.Action != "move" {
 		hidden("apply", "1")
 	}
 	switch page.Action {
@@ -161,7 +163,7 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 		}
 		field("name", "Name", api.BaseName(page.Target))
 	case "move":
-		field("directory", "Destination", directory)
+		return s.movePicker(r, p, page, directory, values)
 	case "visibility":
 		field("visibility", "Visibility", "private", "private", "unlisted", "public")
 	case "metadata":
@@ -208,6 +210,53 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 		hidden("id", values.Get("id"))
 		field("directory", "Destination (optional)", "")
 	}
+	return nil
+}
+
+func (s *Server) movePicker(r *http.Request, p service.Principal, page *index.ManagePage, directory string, values url.Values) error {
+	at := directory
+	if r.Method == http.MethodPost {
+		if values.Has("at") {
+			at = values.Get("at")
+		}
+		if values.Has("browse") {
+			at = values.Get("browse")
+		}
+	}
+	at, err := api.CleanPrefix(at)
+	if err != nil {
+		return requestError(service.ErrNotFound, "not found")
+	}
+	if err := s.svc.CheckDirectoryWrite(p, at); err != nil {
+		return err
+	}
+	picker := &index.Picker{At: at}
+	for prefix := at; ; prefix = api.ParentPrefix(prefix) {
+		name := api.BaseName(prefix)
+		if prefix == "" {
+			name = "/"
+		}
+		picker.Crumbs = append([]index.PickerDir{{Prefix: prefix, Name: name}}, picker.Crumbs...)
+		if prefix == p.Prefix {
+			break
+		}
+	}
+	listing, err := s.svc.IndexFor(r.Context(), at, &p)
+	if err != nil && !errors.Is(err, service.ErrNotFound) {
+		return err
+	}
+	selected := make(map[string]bool, len(page.Entries))
+	for _, path := range page.Entries {
+		selected[path] = true
+	}
+	for _, dir := range listing.Dirs {
+		if !selected[dir.Path] && s.svc.CheckDirectoryWrite(p, dir.Path) == nil {
+			picker.Dirs = append(picker.Dirs, index.PickerDir{Prefix: dir.Path, Name: api.BaseName(dir.Path)})
+		}
+	}
+	page.Picker = picker
+	page.Submit = "Move here"
+	page.Fields = append(page.Fields, index.Field{Name: "directory", Label: "Or enter a directory", Type: "text", Hint: "It is created if it does not exist."})
 	return nil
 }
 
