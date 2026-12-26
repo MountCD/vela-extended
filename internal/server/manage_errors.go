@@ -14,7 +14,7 @@ import (
 
 // Only service errors carry messages intended for clients. Keep the mapping
 // independent of the REST error envelope and of the form being rendered.
-func (s *Server) formError(err error) (status int, text string, page bool) {
+func (s *Server) formError(p service.Principal, err error) (status int, text string, page bool) {
 	var e *service.Error
 	if !errors.As(err, &e) {
 		return http.StatusInternalServerError, "Internal error", true
@@ -30,6 +30,11 @@ func (s *Server) formError(err error) (status int, text string, page bool) {
 		paths, _ := e.Details["conflicts"].([]string)
 		if path == "" && len(paths) > 0 {
 			path = paths[0]
+		}
+		// A file blocking an authorized destination can be an ancestor
+		// outside the key's prefix. Hide it like any other inaccessible path.
+		if !p.Covers(path) {
+			return http.StatusNotFound, "There is nothing at this address.", true
 		}
 		if errors.Is(e.Kind, service.ErrPathConflict) {
 			return http.StatusConflict, "A file or directory is in the way at " + path + ".", false
@@ -68,7 +73,7 @@ func formSentence(msg string) string {
 // Management errors must never log submitted paths or credentials. The request
 // ID and concrete error type let operators correlate internal failures.
 func (s *Server) manageFailure(m *manageRequest, err error) (int, string, bool) {
-	status, text, page := s.formError(err)
+	status, text, page := s.formError(m.p, err)
 	if !page {
 		return status, text, false
 	}

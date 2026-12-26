@@ -23,10 +23,16 @@ func (p Principal) require(need api.Scope) error {
 	return nil
 }
 
+// Covers reports whether the principal's prefix includes a path. Use it to
+// filter conflict details before disclosing paths to a web session.
+func (p Principal) Covers(path string) bool {
+	return api.IsWithin(path, p.Prefix)
+}
+
 // checkPath enforces the key prefix for an object path or a directory
 // prefix: it must lie inside the key's prefix.
 func (p Principal) checkPath(path string) error {
-	if !api.IsWithin(path, p.Prefix) {
+	if !p.Covers(path) {
 		return newErr(ErrForbidden, map[string]any{"key_prefix": p.Prefix},
 			"%q is outside the key's prefix %q", path, p.Prefix)
 	}

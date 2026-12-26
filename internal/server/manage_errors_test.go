@@ -43,10 +43,19 @@ func TestFormError(t *testing.T) {
 		if tc.kind == nil {
 			err = errors.New("private failure")
 		}
-		status, text, page := s.formError(err)
+		status, text, page := s.formError(service.Principal{}, err)
 		if status != tc.status || text != tc.text || page != tc.page {
 			t.Errorf("%v: got %d %q %t, want %d %q %t", tc.kind, status, text, page, tc.status, tc.text, tc.page)
 		}
+	}
+}
+
+func TestManageConflictOutsidePrefix(t *testing.T) {
+	s := &Server{}
+	err := &service.Error{Kind: service.ErrPathConflict, Details: map[string]any{"conflicting_path": "private"}}
+	status, text, page := s.formError(service.Principal{Prefix: "private/docs/"}, err)
+	if status != 404 || !page || text != "There is nothing at this address." {
+		t.Fatalf("disclosed ancestor: %d %q", status, text)
 	}
 }
 
