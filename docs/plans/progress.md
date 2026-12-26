@@ -12,7 +12,7 @@ entry below. Sessions of the final review end with `done`.
 | 00.2 Browser test harness | approved | 59e09a8–5042971 | [Review](../../reviews/00-2.md) |
 | 00 plan review | approved | 515cfe7–499eed7 | [Review](../../reviews/00-plan.md) |
 | 01.1 Authority and pipeline | approved | 573e763–cb1e0e4 | [Review](../../reviews/01-1.md) |
-| 01.2 Page model and components | review | d0bc68f–1236b1f | |
+| 01.2 Page model and components | approved | d0bc68f–b86c2e7 | [Review](../../reviews/01-2.md) |
 | 01.3 Directories and upload | open | | |
 | 01.4 Rename and move | open | | |
 | 01.5 Metadata, visibility, settings | open | | |
@@ -69,7 +69,14 @@ None.
 
 Newest first: `stage — note`.
 
-- 01.2 — Ready for independent review. On clean commit 1236b1f, `make test`,
+- 01.2 approved — All three findings are closed through b86c2e7.
+  The draft keeps its revision after validation errors. A 412 shows the
+  current stored values and revision. The form links validation errors
+  to fields and focuses the first invalid input. Button variants and
+  native control sizes were checked in Chromium. All stage checks passed.
+  In 01.6, check the combined tag limit when adding tags to a selection.
+
+- 01.2 — Initial review. On clean commit 1236b1f, `make test`,
   `make lint`, `make check-neutrality` and `make test-webui` passed.
   The original drag test failed when the script was removed. The owner approved
   moving it to 02.4.1. The original assertions are in
