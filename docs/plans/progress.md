@@ -11,7 +11,7 @@ entry below. Sessions of the final review end with `done`.
 | 00.1 Green baseline | approved | 08e257b–d432507 | |
 | 00.2 Browser test harness | approved | 59e09a8–5042971 | [Review](../../reviews/00-2.md) |
 | 00 plan review | approved | 515cfe7–499eed7 | [Review](../../reviews/00-plan.md) |
-| 01.1 Authority and pipeline | review | 573e763–4905d3c | [Review](../../reviews/01-1.md) |
+| 01.1 Authority and pipeline | approved | 573e763–cb1e0e4 | [Review](../../reviews/01-1.md) |
 | 01.2 Page model and components | open | | |
 | 01.3 Directories and upload | open | | |
 | 01.4 Rename and move | open | | |
@@ -69,8 +69,8 @@ None.
 
 Newest first: `stage — note`.
 
-- 01.1 follow-up — P01.1-R1 through R6 fixed. Full checks passed at
-  4905d3c. Independent re-review pending. The fixes bring forward the
+- 01.1 approved — All seven findings are closed through cb1e0e4.
+  Successful web uploads return the stored NFC path. The fixes bring forward the
   per-file results table, trash navigation and Select all link. Keep
   those behaviors when changing templates. Drag moves now post to move,
   while bulk opens the selection form. Directory permission checks use
