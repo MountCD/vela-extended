@@ -9,6 +9,7 @@ import (
 
 	"go.xchunk.org/vela/api"
 	"go.xchunk.org/vela/internal/index"
+	"go.xchunk.org/vela/internal/mimetype"
 	"go.xchunk.org/vela/internal/service"
 )
 
@@ -314,6 +315,9 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 			} else if single {
 				patch.ExpiresAt = api.Null[time.Time]()
 			}
+			if err := s.validateMetadataFields(batch); err != nil {
+				return "", "", err
+			}
 		}
 		if single {
 			_, err = s.svc.Patch(ctx, p, selected[0], *patch, revision)
@@ -334,6 +338,29 @@ func validateFormText(values url.Values) error {
 	}
 	if err := api.ValidateDescription(values.Get("description")); err != nil {
 		return fieldError("description", err.Error())
+	}
+	return nil
+}
+
+// Check only submitted changes, including the tag operation chosen for a
+// batch. The service still validates the final update in its own context.
+func (s *Server) validateMetadataFields(batch service.BatchPatch) error {
+	patch := batch.Patch
+	if patch.Disposition.HasValue() && !patch.Disposition.Value.Valid() {
+		return fieldError("disposition", "invalid disposition")
+	}
+	for _, tags := range [][]string{patch.Tags.Value, batch.AddTags, batch.RemoveTags} {
+		if _, err := api.NormalizeTags(tags); err != nil {
+			return fieldError("tags", err.Error())
+		}
+	}
+	if patch.ContentType.HasValue() {
+		if _, err := mimetype.Normalize(patch.ContentType.Value); err != nil {
+			return fieldError("content_type", err.Error())
+		}
+	}
+	if patch.ExpiresAt.HasValue() && !patch.ExpiresAt.Value.Truncate(time.Second).After(s.opts.Clock.Now()) {
+		return fieldError("expires_at", "expires_at must be in the future")
 	}
 	return nil
 }

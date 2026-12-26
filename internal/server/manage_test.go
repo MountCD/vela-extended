@@ -286,3 +286,24 @@ func TestManagementTextFieldErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestMetadataFieldErrors(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.AdminKey)
+	object := h.upload("note", "text")
+	for _, tc := range []struct{ name, value, message string }{
+		{"expires_at", "2000-01-01T00:00:00Z", "Expires_at must be in the future."},
+		{"tags", "bad tag", "Tag &#34;bad tag&#34; contains &#39; &#39; (allowed: a-z, 0-9, &#39;-&#39;, &#39;_&#39;, &#39;.&#39;)."},
+		{"content_type", "pdf", "Invalid content type &#34;pdf&#34;: missing subtype."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			values := url.Values{
+				"csrf": {manageToken(cookie)}, "apply": {"1"}, "path": {"note"},
+				"revision": {fmt.Sprint(object.Revision)}, tc.name: {tc.value},
+			}
+			page := h.do("POST", "/_vela/metadata", "", strings.NewReader(values.Encode()), "Cookie", cookie, "Content-Type", "application/x-www-form-urlencoded", "Sec-Fetch-Site", "same-origin")
+			expectStatus(t, page, 422)
+			checkFieldError(t, page, tc.name, tc.message)
+		})
+	}
+}
