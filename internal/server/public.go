@@ -25,9 +25,9 @@ func (s *Server) servePublic(w http.ResponseWriter, r *http.Request) {
 	ri := info(r)
 	if s.opts.WebAuth {
 		action := strings.TrimPrefix(r.URL.Path, "/_vela/")
-		if _, ok := managementRoutes[action]; ok && s.opts.WebWrite && strings.HasPrefix(r.URL.Path, "/_vela/") {
+		if a, ok := manageActions[action]; ok && s.opts.WebWrite && strings.HasPrefix(r.URL.Path, "/_vela/") {
 			ri.route = "web-management"
-			s.manage(w, r, action)
+			s.manage(w, r, action, a)
 			return
 		}
 		switch r.URL.Path {

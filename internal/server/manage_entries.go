@@ -1,0 +1,274 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"go.xchunk.org/vela/api"
+	"go.xchunk.org/vela/internal/index"
+	"go.xchunk.org/vela/internal/service"
+)
+
+func entryAction(name string) func(*Server, *manageRequest) {
+	return func(s *Server, m *manageRequest) { s.manageEntry(m, name) }
+}
+
+func (s *Server) manageEntry(m *manageRequest, action string) {
+	w, r, p, view, values := m.w, m.r, &m.p, m.view, m.form
+	target := values.Get("path")
+	selected := values["selected"]
+	if action == "bulk" {
+		action = values.Get("action")
+		if action == "all" {
+			// #nosec G710 -- local path with escaped query and validated segments.
+			http.Redirect(w, r, folderURL(values.Get("directory"))+"&select=1&all=1", http.StatusSeeOther)
+			return
+		}
+		if len(selected) == 0 || (action != "move" && action != "metadata" && action != "visibility" && action != "trash") {
+			http.Error(w, "Select files or directories first.", 400)
+			return
+		}
+		if action == "trash" {
+			action = "trash/delete"
+		}
+	}
+	if target != "" && action != "directory" {
+		selected = []string{target}
+	}
+	directory := values.Get("directory")
+	if target != "" {
+		directory = api.ParentPrefix(target)
+	}
+	if action == "directory" && r.Method == http.MethodGet {
+		directory = target
+	}
+	if action == "trash" || action == "trash/restore" {
+		directory = p.Prefix
+	}
+	if len(selected) > 0 && target == "" {
+		directory = api.ParentPrefix(selected[0])
+	}
+	directory, err := api.CleanPrefix(directory)
+	if err != nil || !api.IsWithin(directory, p.Prefix) {
+		s.publicError(w, r, 404, "Not found", "")
+		return
+	}
+	if action == "directory" && r.Method == http.MethodGet && values.Get("new") != "1" {
+		s.renderFolder(w, r, directory, view)
+		return
+	}
+	page := index.ManagePage{Page: index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view), Action: action, Target: target, ID: values.Get("id")}
+	page.Title = manageActions[action].title
+	page.Path = folderURL(directory)
+	if action == "directory" {
+		page.Target = ""
+	}
+	if target == "" {
+		page.Selected = selected
+	}
+	if r.Method == http.MethodPost && (action == "trash/delete" || action == "directory" || action == "trash/restore" || values.Get("apply") == "1" || (action == "move" && r.Header.Get("X-Vela-CSRF") != "")) {
+		dest, undo, err := s.applyManagement(r, *p, action, selected, directory, values)
+		if err == nil {
+			result := "saved"
+			if undo != "" {
+				result = "trashed"
+			}
+			// #nosec G710 -- local path with escaped query and validated segments.
+			http.Redirect(w, r, folderURL(dest)+"&result="+result+"&undo="+url.QueryEscape(undo), http.StatusSeeOther)
+			return
+		}
+		page.Error = "The operation failed. Check the destination, permissions and current file versions."
+		if action == "trash/delete" {
+			http.Error(w, page.Error, http.StatusConflict)
+			return
+		}
+	}
+	if err := s.managementFields(r, *p, &page, directory); err != nil {
+		s.publicError(w, r, 404, "Not found", "")
+		return
+	}
+	s.renderManagement(w, page)
+}
+
+func (s *Server) managementFields(r *http.Request, p service.Principal, page *index.ManagePage, directory string) error {
+	field := func(name, label, value string, options ...string) {
+		page.Fields = append(page.Fields, index.Field{Name: name, Label: label, Value: value, Options: options, Type: "text"})
+	}
+	hidden := func(name, value string) {
+		page.Fields = append(page.Fields, index.Field{Name: name, Value: value, Type: "hidden"})
+	}
+	hidden("apply", "1")
+	switch page.Action {
+	case "directory":
+		hidden("directory", directory)
+		field("name", "Directory name", "")
+	case "upload":
+		field("directory", "Directory", directory)
+		field("visibility", "Visibility", page.Session.Visibility, "private", "unlisted", "public")
+		page.Fields = append(page.Fields, index.Field{Name: "file", Label: "Files", Type: "file", Required: true})
+	case "rename":
+		field("name", "Name", api.BaseName(page.Target))
+	case "move":
+		field("directory", "Destination", directory)
+	case "visibility":
+		field("visibility", "Visibility", "private", "private", "unlisted", "public")
+	case "metadata":
+		var obj api.Object
+		if page.Target != "" {
+			var err error
+			obj, err = s.svc.Stat(r.Context(), p, page.Target)
+			if err != nil {
+				return err
+			}
+			hidden("revision", strconv.FormatInt(obj.Revision, 10))
+			field("title", "Title", obj.Title)
+			field("description", "Description", obj.Description)
+			if obj.Target == nil {
+				field("content_type", "Content type", obj.ContentType)
+			}
+		} else {
+			field("tag_action", "Tags", "keep", "keep", "add", "remove", "replace")
+		}
+		field("tags", "Tags", strings.Join(obj.Tags, ", "))
+		field("disposition", "Disposition", string(obj.Disposition), "", "inline", "attachment")
+		expiry := ""
+		if obj.ExpiresAt != nil {
+			expiry = obj.ExpiresAt.Format(time.RFC3339)
+		}
+		field("expires_at", "Expires (UTC)", expiry)
+	case "directory/edit":
+		rule, err := s.svc.ShowDir(r.Context(), p, page.Target)
+		if err != nil {
+			return err
+		}
+		if rule.Rule == nil {
+			rule.Rule = &api.DirPolicy{Index: "inherit", NoIndex: "inherit"}
+		}
+		field("title", "Title", rule.Rule.Title)
+		field("description", "Description", rule.Rule.Description)
+		field("index", "Index", string(rule.Rule.Index), "inherit", "on", "off")
+		field("noindex", "Search engines (noindex)", string(rule.Rule.NoIndex), "inherit", "on", "off")
+		field("hidden", "Hidden", strconv.FormatBool(rule.Rule.Hidden), "false", "true")
+		hidden("revision", strconv.FormatInt(rule.Rule.Revision, 10))
+	case "trash":
+		return s.trashFields(r, p, page)
+	case "trash/restore":
+		field("directory", "Destination (optional)", "")
+	}
+	return nil
+}
+
+func (s *Server) applyManagement(r *http.Request, p service.Principal, action string, selected []string, directory string, values url.Values) (string, string, error) {
+	ctx := r.Context()
+	name := values.Get("name")
+	dest, err := api.CleanPrefix(values.Get("directory"))
+	if err != nil {
+		return "", "", err
+	}
+	invalid := errors.New("invalid request")
+	switch action {
+	case "directory", "rename":
+		if name == "" || strings.Contains(name, "/") {
+			return "", "", invalid
+		}
+		if action == "directory" {
+			next, err := api.CleanPrefix(directory + name + "/")
+			return next, "", err
+		}
+	case "trash/restore":
+		_, err := s.svc.RestoreGroup(ctx, p, values.Get("id"), dest)
+		return directory, "", err
+	case "trash/delete":
+		group, err := s.svc.TrashBatch(ctx, p, selected)
+		return directory, group.ID, err
+	}
+	if len(selected) == 0 {
+		return "", "", invalid
+	}
+	revision, _ := strconv.ParseInt(values.Get("revision"), 10, 64)
+	switch action {
+	case "move", "rename":
+		moves := make([]api.MoveRequest, 0, len(selected))
+		for _, source := range selected {
+			target := dest + api.BaseName(source)
+			if action == "rename" {
+				target = directory + name
+			}
+			recursive := strings.HasSuffix(source, "/")
+			if recursive {
+				target += "/"
+			}
+			moves = append(moves, api.MoveRequest{From: source, To: target, Recursive: recursive})
+		}
+		if len(moves) == 1 {
+			_, err = s.svc.MoveWithPolicies(ctx, p, moves[0])
+		} else {
+			_, err = s.svc.MoveBatch(ctx, p, moves, service.MoveOptions{})
+		}
+		if action == "move" {
+			directory = dest
+		}
+	case "directory/edit":
+		if !values.Has("revision") {
+			return "", "", invalid
+		}
+		patch := api.DirPolicyPatch{Title: api.Some(values.Get("title")), Description: api.Some(values.Get("description")), Index: api.Some(api.IndexMode(values.Get("index"))), NoIndex: api.Some(api.IndexMode(values.Get("noindex"))), Hidden: api.Some(values.Get("hidden") == "true")}
+		_, err = s.svc.PatchDir(ctx, p, selected[0], patch, service.DirWriteOptions{IfMatch: revision, IfNoneMatch: revision == 0})
+	case "visibility", "metadata":
+		var batch service.BatchPatch
+		patch := &batch.Patch
+		single := values.Get("path") != "" && !strings.HasSuffix(selected[0], "/")
+		if action == "visibility" {
+			patch.Visibility = api.Some(api.Visibility(values.Get("visibility")))
+		} else {
+			tags := strings.FieldsFunc(values.Get("tags"), func(c rune) bool { return c == ',' })
+			for i := range tags {
+				tags[i] = strings.TrimSpace(tags[i])
+			}
+			if single {
+				if revision <= 0 {
+					return "", "", invalid
+				}
+				patch.Title = api.Some(values.Get("title"))
+				patch.Description = api.Some(values.Get("description"))
+				if values.Has("content_type") {
+					patch.ContentType = api.Some(values.Get("content_type"))
+				}
+				patch.Tags = api.Some(tags)
+			} else {
+				switch values.Get("tag_action") {
+				case "add":
+					batch.AddTags = tags
+				case "remove":
+					batch.RemoveTags = tags
+				case "replace":
+					patch.Tags = api.Some(tags)
+				}
+			}
+			if v := values.Get("disposition"); v != "" {
+				patch.Disposition = api.Some(api.Disposition(v))
+			}
+			if v := values.Get("expires_at"); v != "" {
+				expiry, err := time.Parse(time.RFC3339, v)
+				if err != nil {
+					return "", "", err
+				}
+				patch.ExpiresAt = api.Some(expiry)
+			} else if single {
+				patch.ExpiresAt = api.Null[time.Time]()
+			}
+		}
+		if single {
+			_, err = s.svc.Patch(ctx, p, selected[0], *patch, revision)
+		} else {
+			_, err = s.svc.PatchBatch(ctx, p, selected, batch)
+		}
+	default:
+		return "", "", invalid
+	}
+	return directory, "", err
+}
