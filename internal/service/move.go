@@ -22,24 +22,30 @@ func (s *Service) Move(ctx context.Context, p Principal, req api.MoveRequest) (i
 
 // MoveWithPolicies atomically renames objects and recursive directory rules.
 func (s *Service) MoveWithPolicies(ctx context.Context, p Principal, req api.MoveRequest) (api.MoveResponse, error) {
-	return s.moveRequests(ctx, p, []api.MoveRequest{req})
+	return s.moveRequests(ctx, p, []api.MoveRequest{req}, Precondition{})
 }
+
+// MoveOptions supplies an optional version check for a single file move.
+type MoveOptions struct{ Expect Precondition }
 
 // MoveBatch moves a selection without overwriting existing objects. A conflict
 // in any request rolls back earlier moves and their directory policies.
-func (s *Service) MoveBatch(ctx context.Context, p Principal, requests []api.MoveRequest) (api.MoveResponse, error) {
+func (s *Service) MoveBatch(ctx context.Context, p Principal, requests []api.MoveRequest, opts MoveOptions) (api.MoveResponse, error) {
 	if len(requests) == 0 || len(requests) > MaxListLimit {
 		return api.MoveResponse{}, invalidf("invalid selection size")
+	}
+	if opts.Expect != (Precondition{}) && (len(requests) != 1 || requests[0].Recursive) {
+		return api.MoveResponse{}, invalidf("a precondition requires a single non-recursive move")
 	}
 	for _, req := range requests {
 		if req.Overwrite {
 			return api.MoveResponse{}, invalidf("batch overwrite is disabled")
 		}
 	}
-	return s.moveRequests(ctx, p, requests)
+	return s.moveRequests(ctx, p, requests, opts.Expect)
 }
 
-func (s *Service) moveRequests(ctx context.Context, p Principal, requests []api.MoveRequest) (api.MoveResponse, error) {
+func (s *Service) moveRequests(ctx context.Context, p Principal, requests []api.MoveRequest, expect Precondition) (api.MoveResponse, error) {
 	if err := p.require(api.ScopeRW); err != nil {
 		return api.MoveResponse{}, err
 	}
@@ -53,7 +59,7 @@ func (s *Service) moveRequests(ctx context.Context, p Principal, requests []api.
 			return err
 		}
 		for _, req := range requests {
-			result, err := s.moveOne(ctx, w, p, req)
+			result, err := s.moveOne(ctx, w, p, req, expect)
 			if err != nil {
 				return err
 			}
@@ -71,7 +77,7 @@ func (s *Service) moveRequests(ctx context.Context, p Principal, requests []api.
 	return total, nil
 }
 
-func (s *Service) moveOne(ctx context.Context, w Writer, p Principal, req api.MoveRequest) (api.MoveResponse, error) {
+func (s *Service) moveOne(ctx context.Context, w Writer, p Principal, req api.MoveRequest, expect Precondition) (api.MoveResponse, error) {
 	if req.Recursive {
 		return s.moveTree(ctx, w, p, req)
 	}
@@ -98,6 +104,9 @@ func (s *Service) moveOne(ctx context.Context, w Writer, p Principal, req api.Mo
 		return api.MoveResponse{}, notFoundf("object not found: %s", from)
 	}
 	if err != nil {
+		return api.MoveResponse{}, err
+	}
+	if err := expect.check(o); err != nil {
 		return api.MoveResponse{}, err
 	}
 	if err := s.clearTarget(ctx, w, p, to, req.Overwrite, now); err != nil {

@@ -16,7 +16,7 @@ func TestMoveBatchRollback(t *testing.T) {
 	_, err := e.svc.MoveBatch(e.ctx, e.admin, []api.MoveRequest{
 		{From: "a/", To: "dest/a/", Recursive: true},
 		{From: "b", To: "dest/b"},
-	})
+	}, service.MoveOptions{})
 	wantErr(t, err, service.ErrAlreadyExists)
 	if _, err := e.svc.Stat(e.ctx, e.admin, "a/file"); err != nil {
 		t.Fatal(err)

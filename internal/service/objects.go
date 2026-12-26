@@ -528,6 +528,28 @@ func (s *Service) uploadTarget(ctx context.Context, r Reader, path string, in Up
 // Patch updates metadata with a JSON merge patch. ifMatch, when non-zero,
 // must equal the current revision.
 func (s *Service) Patch(ctx context.Context, p Principal, rawPath string, patch api.ObjectPatch, ifMatch int64) (api.Object, error) {
+	return s.PatchObject(ctx, p, rawPath, patch, Precondition{Revision: ifMatch})
+}
+
+// Precondition names the object version an edit was based on. Zero fields are
+// not checked.
+type Precondition struct {
+	ID       string
+	Revision int64
+}
+
+func (expect Precondition) check(o domain.Object) error {
+	if expect.ID != "" && expect.ID != o.ID {
+		return newErr(ErrPreconditionFailed, nil, "the object at %s was replaced", o.Path)
+	}
+	if expect.Revision != 0 && expect.Revision != o.Revision {
+		return newErr(ErrPreconditionFailed, map[string]any{"current_revision": o.Revision}, "revision mismatch: object is at revision %d", o.Revision)
+	}
+	return nil
+}
+
+// PatchObject checks the identity and revision before applying a metadata edit.
+func (s *Service) PatchObject(ctx context.Context, p Principal, rawPath string, patch api.ObjectPatch, expect Precondition) (api.Object, error) {
 	if err := p.require(api.ScopeRW); err != nil {
 		return api.Object{}, err
 	}
@@ -557,9 +579,8 @@ func (s *Service) Patch(ctx context.Context, p Principal, rawPath string, patch 
 		if err != nil {
 			return domain.Object{}, err
 		}
-		if ifMatch != 0 && ifMatch != o.Revision {
-			return domain.Object{}, newErr(ErrPreconditionFailed, map[string]any{"current_revision": o.Revision},
-				"revision mismatch: object is at revision %d", o.Revision)
+		if err := expect.check(o); err != nil {
+			return domain.Object{}, err
 		}
 		if o.IsSymlink() && patch.ContentType.Set {
 			return domain.Object{}, invalidf("the content type of a symlink follows its target: %s", path)

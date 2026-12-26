@@ -299,7 +299,7 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 		if len(moves) == 1 {
 			_, err = s.svc.MoveWithPolicies(ctx, p, moves[0])
 		} else {
-			_, err = s.svc.MoveBatch(ctx, p, moves)
+			_, err = s.svc.MoveBatch(ctx, p, moves, service.MoveOptions{})
 		}
 		if action == "move" {
 			directory = dest
