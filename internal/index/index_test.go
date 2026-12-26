@@ -335,3 +335,92 @@ func TestOldThemeWithoutSignIn(t *testing.T) {
 		t.Fatal("broken login.html accepted")
 	}
 }
+
+func TestManageThemeStartup(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if _, err := Load(dir); err != nil {
+		t.Fatal(err)
+	}
+	body := `{{define "content"}}{{range .Fields}}{{.Misspelled}}{{end}}{{end}}`
+	if err := os.WriteFile(filepath.Join(dir, "manage.html"), []byte(body), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "Misspelled") {
+		t.Fatalf("unexpected theme check: %v", err)
+	}
+}
+
+func TestReadOnlyTheme(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	// The release template predates management controls.
+	body := `{{define "title"}}{{if .CustomTitle}}{{.Title}} · {{.Site.Title}}{{else}}{{if eq .Path "/"}}{{.Site.Title}}{{else}}{{.Path}} · {{.Site.Title}}{{end}}{{end}}{{end}}
+
+{{define "content"}}
+<nav class="crumbs" aria-label="Breadcrumbs">
+  {{- range $i, $c := .Breadcrumbs}}
+  {{- if $i}}<span class="sep" aria-hidden="true">/</span>{{end}}
+  {{if $c.URL}}<a href="{{$c.URL}}">{{$c.Name}}</a>{{else}}<span>{{$c.Name}}</span>{{end}}
+  {{- end}}
+</nav>
+{{if .Description}}<p class="description">{{.Description}}</p>
+{{end}}{{if or .Dirs .Files}}
+<ul class="entries">
+  {{- if .Parent}}
+  <li class="entry parent">
+    <a href="{{.Parent}}" title="Parent directory">{{icon "parent"}}<span class="name">..</span></a>
+  </li>
+  {{- end}}
+  {{- range .Dirs}}
+  <li class="entry dir">
+    {{if .Flags}}<span class="link">{{template "dir-link" .}}{{range .Flags}}{{flagIcon .}}{{end}}</span>{{else}}{{template "dir-link" .}}{{end}}
+    {{- if or .Title .Description}}
+    <div class="details">{{with .Title}}<span class="title">{{.}}</span>{{end}}{{with .Description}}<span class="desc">{{.}}</span>{{end}}</div>
+    {{- end}}
+    <span class="meta">
+      <span class="count">{{.Count}} {{if $.PolicyCounts}}{{if eq .Count 1}}entry{{else}}entries{{end}}{{else}}{{if eq .Count 1}}file{{else}}files{{end}}{{end}}</span>
+      <time datetime="{{iso .UpdatedAt}}">{{date .UpdatedAt}}</time>
+    </span>
+  </li>
+  {{- end}}
+  {{- range .Files}}
+  <li class="entry file kind-{{.Kind}}">
+    {{if .Flags}}<span class="link">{{template "file-link" .}}{{range .Flags}}{{flagIcon .}}{{end}}</span>{{else}}{{template "file-link" .}}{{end}}
+    {{- if or .Title .Description .Tags}}
+    <div class="details">
+      {{- with .Title}}<span class="title">{{.}}</span>{{end}}
+      {{- with .Description}}<span class="desc">{{.}}</span>{{end}}
+      {{- with .Tags}}<span class="tags">{{range .}}<span class="tag">{{.}}</span>{{end}}</span>{{end}}
+    </div>
+    {{- end}}
+    <span class="meta">
+      <span class="size" title="{{.Size}} bytes">{{.HumanSize}}</span>
+      <time datetime="{{iso .UpdatedAt}}">{{date .UpdatedAt}}</time>
+    </span>
+  </li>
+  {{- end}}
+</ul>
+{{else}}
+<p class="empty">Nothing here yet.</p>
+{{end}}
+{{end}}
+
+{{define "dir-link"}}<a href="{{.URL}}">{{icon "folder"}}<span class="name">{{.Name}}/</span></a>{{end}}
+{{define "file-link"}}<a href="{{.URL}}">{{icon .Kind}}<span class="name">{{.Name}}</span></a>{{end}}
+`
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(body), 0644); err != nil {
+		t.Fatal(err)
+	}
+	theme, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := theme.RenderIndex(&buf, sampleWritablePage()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "c.pdf") || strings.Contains(buf.String(), "/_vela/upload") {
+		t.Fatal("unexpected custom index")
+	}
+}
