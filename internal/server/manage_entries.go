@@ -533,6 +533,11 @@ func applySubmittedFields(fields []index.Field, values url.Values) {
 const expiryLayout = "2006-01-02T15:04"
 
 func (s *Server) editMetadata(r *http.Request, p service.Principal, path string, values url.Values, tags []string, revision int64) error {
+	// Browsers submit textarea line breaks as CRLF, even for stored LF text.
+	lineBreaks := strings.NewReplacer("\r\n", "\n", "\r", "\n")
+	if values.Has("description") {
+		values.Set("description", lineBreaks.Replace(values.Get("description")))
+	}
 	if err := validateFormText(values); err != nil {
 		return err
 	}
@@ -545,9 +550,7 @@ func (s *Server) editMetadata(r *http.Request, p service.Principal, path string,
 	if values.Has("title") && values.Get("title") != obj.Title {
 		patch.Title = api.Some(values.Get("title"))
 	}
-	// Browsers submit textarea line breaks as CRLF, even for stored LF text.
-	lineBreaks := strings.NewReplacer("\r\n", "\n", "\r", "\n")
-	if values.Has("description") && lineBreaks.Replace(values.Get("description")) != lineBreaks.Replace(obj.Description) {
+	if values.Has("description") && values.Get("description") != lineBreaks.Replace(obj.Description) {
 		patch.Description = api.Some(values.Get("description"))
 	}
 	if values.Has("tags") {
