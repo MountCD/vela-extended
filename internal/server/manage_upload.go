@@ -81,7 +81,7 @@ func (s *Server) webUpload(m *manageRequest) {
 			s.badForm(m)
 			return
 		}
-		_, _, err = s.svc.Upload(r.Context(), p, service.UploadInput{Path: directory + name, Body: part, ContentLength: -1, Visibility: &visibility, IfNoneMatch: true})
+		object, _, err := s.svc.Upload(r.Context(), p, service.UploadInput{Path: directory + name, Body: part, ContentLength: -1, Visibility: &visibility, IfNoneMatch: true})
 		result := uploadResult{Name: name, Path: directory + name, Success: err == nil}
 		if err != nil {
 			if !jsonResponse && errors.Is(err, service.ErrPathConflict) {
@@ -90,6 +90,8 @@ func (s *Server) webUpload(m *manageRequest) {
 				}
 			}
 			result.Code, result.Error = s.uploadFailure(m, err)
+		} else {
+			result.Path = object.Path
 		}
 		results = append(results, result)
 	}

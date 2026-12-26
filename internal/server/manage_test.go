@@ -63,6 +63,27 @@ func TestWebManagement(t *testing.T) {
 	expectStatus(t, h.as(cookie, "GET", "/docs/note.txt"), 200)
 }
 
+func TestWebUploadCanonicalPath(t *testing.T) {
+	h := managementHarness(t)
+	const name = "cafe\u0301.txt"
+	r := h.manageUpload(h.session(h.ts.AdminKey), "application/json", "docs/", name, name)
+	expectStatus(t, r, 200)
+	var result struct {
+		Results []struct {
+			Name, Path, Code string
+			Success          bool
+		}
+	}
+	r.json(t, &result)
+	items := result.Results
+	if len(items) != 2 || !items[0].Success || items[0].Name != name || items[0].Path != "docs/café.txt" {
+		t.Fatalf("unexpected upload results: %s", r.body)
+	}
+	if items[1].Success || items[1].Code != "exists" || items[1].Name != name || items[1].Path != "docs/"+name {
+		t.Fatalf("unexpected duplicate result: %s", r.body)
+	}
+}
+
 func TestWebUploadContinuesAfterSymlink(t *testing.T) {
 	for _, accept := range []string{"application/json", "text/html"} {
 		t.Run(accept, func(t *testing.T) {
