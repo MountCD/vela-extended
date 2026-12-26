@@ -1095,6 +1095,7 @@ Astra читает `AGENTS.md` и `docs/SPEC.md`, проводит ревью н
 
 | Дата | Раздел | Изменение | Причина |
 |---|---|---|---|
+| 2026-12-26 | Web sessions | With `VELA_WEB_WRITE=on`, authorized web sessions can write. The default remains read-only. | [Web management](specs/webui-management.md) adds opt-in file management within the key prefix. |
 | 2026-10-10 | §0, §15.3, §16, §20 | Образ публикуется **публично** в Docker Hub `xchunk/vela`, с анонимным pull. | Решение владельца. |
 | 2026-10-10 | §5.2 | Блобы шардируются по **последним** 4 символам ULID (`<id[22:24]>/<id[24:26]>/<id>`), а не по первым. | Первые символы ULID — метка времени: все блобы за ~3 суток попадали бы в одну директорию, шардирование не работало бы. Последние символы — случайная часть. |
 | 2026-10-10 | §15.2 | Бинарник в образе — `/usr/local/bin/velad`. | В distroless `/` не входит в `PATH`, и команды `docker exec vela velad ...` из §7.5/§16 не работали бы. |

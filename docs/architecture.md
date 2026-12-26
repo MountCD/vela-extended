@@ -27,11 +27,16 @@ exclusion of the S3 SDK from the CLI are enforced by
 ## Authorization and object lifecycle
 
 API keys arrive only in `Authorization: Bearer`, or once in the optional
-[web sign-in](web-auth.md) form, which exchanges them for a read-only browser
+[web sign-in](web-auth.md) form, which exchanges them for a browser
 session; scope ordering is `ro`, `rw`, `admin`. Every operation checks its key prefix, including move source and target,
 restore destination, trash, and links. Ancestor directory listings narrow to the
 key subtree. Purge requires `admin`; listing working signed URLs requires `rw`.
 Keys are administered through local `velad key` commands, never HTTP.
+
+The [management routes](specs/webui-management.md#4-routes) under `/_vela/`
+serve directories, uploads, rename, move, metadata, visibility, bulk actions
+and trash. The service reloads the key and checks scope and prefix inside the
+write transaction. A failed member rolls back the entire batch.
 
 Public objects appear in the index and allow anonymous downloads. Unlisted
 objects allow anonymous downloads but do not appear in the index; knowing the

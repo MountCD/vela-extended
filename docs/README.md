@@ -20,7 +20,8 @@ settings and assumptions needed to adapt the supplied configurations.
 
 ## Specifications and historical records
 
-Focused specifications of work in progress: [web management](specs/webui-management.md),
+[Web management](specs/webui-management.md) describes opt-in browser writes.
+Focused specifications of work in progress include
 [drag and drop](specs/webui-drag-drop.md), [Vela Auth](specs/vela-auth.md),
 [accounts and sharing](specs/user-access.md), and [passkeys](specs/passkeys.md). Each
 states in its first lines what is implemented. The [implementation plans](plans/README.md)
