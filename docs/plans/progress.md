@@ -13,7 +13,7 @@ entry below. Sessions of the final review end with `done`.
 | 00 plan review | approved | 515cfe7–499eed7 | [Review](../../reviews/00-plan.md) |
 | 01.1 Authority and pipeline | approved | 573e763–cb1e0e4 | [Review](../../reviews/01-1.md) |
 | 01.2 Page model and components | approved | d0bc68f–b86c2e7 | [Review](../../reviews/01-2.md) |
-| 01.3 Directories and upload | open | | |
+| 01.3 Directories and upload | review | fac15c1–f0303f4 | |
 | 01.4 Rename and move | open | | |
 | 01.5 Metadata, visibility, settings | open | | |
 | 01.6 Selection and trash | open | | |
@@ -68,6 +68,24 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 01.3 — Ready for review. On f0303f4, make test, make lint, make
+  check-neutrality, make test-webui, make test-e2e, make validate-examples
+  and make test-s3 passed. The nginx upload test reproduced a 413 before
+  the proxy fix. It now checks a 5 MiB private upload, delivery, headers
+  and logs. Check the filename before issuing a download because the path
+  legitimately appears in the access log on GET.
+  Virtual directories use IndexFor until the nearest ancestor with content.
+  A file with the same name leaves the virtual page empty but blocks creation.
+  Directory creation checks Stat and IndexFor and stores no directory row.
+  The upload form uses the hidden directory and omits apply. JSON request
+  failures use the error envelope, including too_large at 413. HTML shows
+  the per-file table on an oversized upload. The existing inaccessible
+  ancestor rule still hides HTML conflicts with a themed 404.
+  Multipart filenames use Part.FileName. The service handles limits,
+  hashing, storage and cleanup. The tests cover early termination, the
+  committed first file on interruption, and cleanup on revocation.
+  The local tag 01.2-approved marks the preceding approval at 179a142.
 
 - 01.2 approved — All three findings are closed through b86c2e7.
   The draft keeps its revision after validation errors. A 412 shows the
