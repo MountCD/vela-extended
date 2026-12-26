@@ -63,6 +63,8 @@ func TestManageFailurePage(t *testing.T) {
 		want   string
 	}{
 		{errors.New("sensitive detail"), 500, "Internal error"},
+		{requestError(service.ErrInvalidPath, "sensitive detail"), 404, "There is nothing at this address."},
+		{requestError(service.ErrForbidden, "sensitive detail"), 404, "There is nothing at this address."},
 		{requestError(service.ErrUnauthorized, "sensitive detail"), 401, "/_vela/login"},
 	} {
 		w := httptest.NewRecorder()
@@ -72,7 +74,7 @@ func TestManageFailurePage(t *testing.T) {
 			ri.route = "manage-metadata"
 			ri.sessionChecked = true
 			ri.session = &service.Principal{}
-			s.manageFailure(&manageRequest{w: w, r: r}, tc.err)
+			s.manageLookupFailure(&manageRequest{w: w, r: r}, tc.err)
 		})).ServeHTTP(w, r)
 		if w.Code != tc.status || strings.Contains(w.Body.String(), "sensitive detail") || !strings.Contains(w.Body.String(), tc.want) {
 			t.Fatalf("unexpected response %d %s", w.Code, w.Body)

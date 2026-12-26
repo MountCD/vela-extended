@@ -34,7 +34,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 	}
 	if r.Method != http.MethodPost && (action == "rename" || action == "move" || action == "visibility" || action == "metadata") {
 		if _, err := s.svc.CountSelection(r.Context(), *p, []string{target}); err != nil {
-			s.manageMissing(w, r)
+			s.manageLookupFailure(m, err)
 			return
 		}
 	}
@@ -60,7 +60,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 		return
 	}
 	if _, err := s.svc.ShowDir(r.Context(), *p, directory); err != nil {
-		s.manageFailure(m, err)
+		s.manageLookupFailure(m, err)
 		return
 	}
 	if action == "directory" && values.Get("new") == "1" {

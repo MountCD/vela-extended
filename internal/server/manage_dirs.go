@@ -20,7 +20,7 @@ func (s *Server) renderFolder(m *manageRequest, directory string) {
 		return
 	}
 	if err != nil && !errors.Is(err, service.ErrNotFound) {
-		s.publicServiceError(w, r, err, false)
+		s.manageLookupFailure(m, err)
 		return
 	}
 	page := index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view)

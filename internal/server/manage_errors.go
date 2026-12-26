@@ -87,3 +87,11 @@ func (s *Server) manageFailure(m *manageRequest, err error) (int, string, bool) 
 	s.publicError(m.w, m.r, status, title, text)
 	return status, text, true
 }
+
+// A lookup has no form to redisplay. Hide invalid targets like missing ones,
+// but preserve session and storage errors from the service.
+func (s *Server) manageLookupFailure(m *manageRequest, err error) {
+	if _, _, handled := s.manageFailure(m, err); !handled {
+		s.manageMissing(m.w, m.r)
+	}
+}

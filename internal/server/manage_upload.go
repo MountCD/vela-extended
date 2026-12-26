@@ -58,12 +58,15 @@ func (s *Server) webUpload(m *manageRequest) {
 			return
 		}
 		directory, err = api.CleanPrefix(fields.Get("directory"))
-		if err == nil && len(results) == 0 {
-			_, err = s.svc.ShowDir(r.Context(), p, directory)
-		}
 		if err != nil {
 			s.manageMissing(w, r)
 			return
+		}
+		if len(results) == 0 {
+			if _, err := s.svc.ShowDir(r.Context(), p, directory); err != nil {
+				s.manageLookupFailure(m, err)
+				return
+			}
 		}
 		visibility, err := api.ParseVisibility(fields.Get("visibility"))
 		if err != nil {
