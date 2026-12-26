@@ -9,7 +9,7 @@ entry below. Sessions of the final review end with `done`.
 | Stage | Status | Commits | Review |
 | --- | --- | --- | --- |
 | 00.1 Green baseline | approved | 08e257b–d432507 | |
-| 00.2 Browser test harness | review | 59e09a8–5042971 | P1 fixed in 5042971 |
+| 00.2 Browser test harness | approved | 59e09a8–5042971 | [Review](../../reviews/00-2.md) |
 | 00 plan review | open | | |
 | 01.1 Authority and pipeline | open | | |
 | 01.2 Page model and components | open | | |
