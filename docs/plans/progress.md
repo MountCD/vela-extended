@@ -10,7 +10,7 @@ entry below. Sessions of the final review end with `done`.
 | --- | --- | --- | --- |
 | 00.1 Green baseline | approved | 08e257b–d432507 | |
 | 00.2 Browser test harness | approved | 59e09a8–5042971 | [Review](../../reviews/00-2.md) |
-| 00 plan review | open | | |
+| 00 plan review | changes required | 515cfe7–ab2650a | [Review](../../reviews/00-plan.md) |
 | 01.1 Authority and pipeline | open | | |
 | 01.2 Page model and components | open | | |
 | 01.3 Directories and upload | open | | |
@@ -68,6 +68,10 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 00 plan review — P00.plan-R1 remains open. Custom theme files named
+  upload.js, selection.js and drag-drop.js return 404 by default. Preserve
+  the embedded module gate and recheck both asset sources before plan 01.
 
 - 00.2 review — The worker strips inherited VELA_* settings and forces
   filesystem storage after applying fixture options. Both browser tests failed
