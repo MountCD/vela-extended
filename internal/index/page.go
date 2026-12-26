@@ -63,13 +63,13 @@ type Crumb struct {
 // Dir is a sub-directory row.
 type Dir struct {
 	// Path is the decoded object path used by management forms.
-	Path string `json:"-"`
-	// Writable is set only for entries covered by the session.
-	Writable    bool   `json:"-"`
-	Name        string `json:"name"`
-	URL         string `json:"url"`
-	Title       string `json:"title,omitempty"`
-	Description string `json:"description,omitempty"`
+	Path        string  `json:"-"`
+	CSRF        string  `json:"-"`
+	Can         Actions `json:"-"`
+	Name        string  `json:"name"`
+	URL         string  `json:"url"`
+	Title       string  `json:"title,omitempty"`
+	Description string  `json:"description,omitempty"`
 	// Count is the number of visible entries; without rules it preserves the legacy subtree file count.
 	Count     int       `json:"count"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -81,9 +81,9 @@ type Dir struct {
 // File is a file row.
 type File struct {
 	// Path is the decoded object path used by management forms.
-	Path string `json:"-"`
-	// Writable is set only for entries covered by the session.
-	Writable    bool      `json:"-"`
+	Path        string    `json:"-"`
+	CSRF        string    `json:"-"`
+	Can         Actions   `json:"-"`
 	Name        string    `json:"name"`
 	URL         string    `json:"url"`
 	Title       string    `json:"title"`
@@ -105,9 +105,8 @@ type File struct {
 // Page is the data of an index page (and of ?format=json).
 type Page struct {
 	// Directory is the canonical prefix without a leading slash.
-	Directory string `json:"-"`
-	// Writable indicates whether actions can target this directory.
-	Writable     bool      `json:"-"`
+	Directory    string    `json:"-"`
+	Can          Actions   `json:"-"`
 	Title        string    `json:"title"`
 	Description  string    `json:"description"`
 	NoIndex      bool      `json:"noindex"`
@@ -176,16 +175,31 @@ type DirEntry struct {
 	IndexOff bool
 }
 
+// Actions lists what the current viewer may do with one entry or directory.
+type Actions struct {
+	Open, Download               bool
+	Rename, Move, Trash          bool
+	EditMetadata, EditVisibility bool
+	EditDirectory                bool
+	Upload, NewDirectory, Select bool
+	Drop                         bool
+	Share                        bool
+}
+
 // BuildPage assembles the template data for a directory. URLs are
 // root-relative so that pages work under any host name. A non-nil session
 // marks the page as signed in and adds visibility flags to its rows.
-func BuildPage(site Site, version, prefix string, dirs []DirEntry, files []domain.Object, now time.Time, session *Session) Page {
-	canWrite := func(path string) bool {
-		return session != nil && session.Write && api.IsWithin(path, session.Prefix)
+func BuildPage(site Site, version, prefix string, dirs []DirEntry, files []domain.Object, now time.Time, session *Session, can func(path string) Actions) Page {
+	if can == nil {
+		can = func(string) Actions { return Actions{} }
+	}
+	var csrf string
+	if session != nil {
+		csrf = session.CSRF
 	}
 	p := Page{
 		Directory:   prefix,
-		Writable:    canWrite(prefix),
+		Can:         can(prefix),
 		Site:        site,
 		Path:        "/" + prefix,
 		Breadcrumbs: breadcrumbs(site, prefix),
@@ -201,7 +215,7 @@ func BuildPage(site Site, version, prefix string, dirs []DirEntry, files []domai
 		p.Parent = "/" + api.EscapePath(api.ParentPrefix(prefix))
 	}
 	for _, d := range dirs {
-		row := Dir{Path: d.Path, Writable: canWrite(d.Path),
+		row := Dir{Path: d.Path, CSRF: csrf, Can: can(d.Path),
 			Title: d.Title, Description: d.Description,
 			Name:      api.BaseName(d.Path),
 			URL:       "/" + api.EscapePath(d.Path),
@@ -218,7 +232,7 @@ func BuildPage(site Site, version, prefix string, dirs []DirEntry, files []domai
 		if tags == nil {
 			tags = []string{}
 		}
-		p.Files = append(p.Files, File{Path: o.Path, Writable: canWrite(o.Path),
+		p.Files = append(p.Files, File{Path: o.Path, CSRF: csrf, Can: can(o.Path),
 			Name:        api.BaseName(o.Path),
 			URL:         "/" + api.EscapePath(o.Path),
 			Title:       o.Title,
@@ -376,7 +390,7 @@ func samplePage() Page {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	return BuildPage(Site{Title: "sample", URL: "https://example.org"}, "test", "a/",
 		[]DirEntry{{Path: "a/b/", Count: 1, UpdatedAt: now}},
-		[]domain.Object{{Path: "a/c.pdf", ContentType: "application/pdf", Tags: []string{"t"}, UpdatedAt: now}}, now, nil)
+		[]domain.Object{{Path: "a/c.pdf", ContentType: "application/pdf", Tags: []string{"t"}, UpdatedAt: now}}, now, nil, nil)
 }
 
 // sampleSessionPage exercises the signed-in branches of a theme.
@@ -387,7 +401,7 @@ func sampleSessionPage() Page {
 		[]domain.Object{
 			{Path: "a/c.pdf", ContentType: "application/pdf", Visibility: api.Private, UpdatedAt: now},
 			{Path: "a/d.txt", ContentType: "text/plain", Visibility: api.Unlisted, UpdatedAt: now},
-		}, now, &Session{Prefix: "a/", SignOutURL: "/_vela/logout"})
+		}, now, &Session{Prefix: "a/", SignOutURL: "/_vela/logout"}, nil)
 }
 
 // PolicyResolver keeps theme data independent of persistence and service wiring.

@@ -70,7 +70,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 		s.renderFolder(m, directory)
 		return
 	}
-	page := index.ManagePage{Page: index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view), Action: action, Target: target, ID: values.Get("id")}
+	page := index.ManagePage{Page: index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view, managementActions(view, p)), Action: action, Target: target, ID: values.Get("id")}
 	page.Title = manageActions[action].title
 	page.Path = folderURL(directory)
 	if action == "directory/new" {

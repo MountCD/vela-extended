@@ -97,7 +97,8 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 		dirs = append(dirs, index.DirEntry{Path: d.Path, Count: d.Count, UpdatedAt: d.UpdatedAt, Title: d.Title, Description: d.Description,
 			Hidden: d.Hidden, IndexOff: d.IndexOff})
 	}
-	page := index.BuildPage(s.site(), s.opts.Version, listing.Prefix, dirs, listing.Files, s.opts.Clock.Now(), s.managementSession(r, viewer))
+	view := s.managementSession(r, viewer)
+	page := index.BuildPage(s.site(), s.opts.Version, listing.Prefix, dirs, listing.Files, s.opts.Clock.Now(), view, managementActions(view, viewer))
 	page.ApplyPolicies(listing.Policies)
 	page.SignInURL = s.signInURL(r, viewer)
 

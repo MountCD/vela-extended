@@ -183,3 +183,19 @@ func (s *Server) renderManagement(w http.ResponseWriter, page index.ManagePage) 
 		s.log.Error("render management", "error", err)
 	}
 }
+
+func managementActions(view *index.Session, p *service.Principal) func(string) index.Actions {
+	if view == nil || !view.Write || p == nil || !p.Scope.Allows(api.ScopeRW) {
+		return nil
+	}
+	return func(path string) index.Actions {
+		if !api.IsWithin(path, p.Prefix) {
+			return index.Actions{}
+		}
+		change := path != "" && path != p.Prefix
+		directory := path == "" || strings.HasSuffix(path, "/")
+		return index.Actions{Open: true, Download: !directory, Rename: change, Move: change, Trash: change,
+			EditMetadata: !directory, EditVisibility: true, EditDirectory: directory && (path != "" || p.Scope == api.ScopeAdmin),
+			Upload: true, NewDirectory: true, Select: true, Drop: true}
+	}
+}

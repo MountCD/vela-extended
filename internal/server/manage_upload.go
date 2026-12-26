@@ -114,7 +114,7 @@ func (s *Server) webUpload(m *manageRequest) {
 		s.redirectResult(m, directory, "uploaded", len(results), "")
 		return
 	}
-	page := index.ManagePage{Page: index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view), Action: "upload", Error: fmt.Sprintf("%d of %d files were not uploaded.", failures, len(results))}
+	page := index.ManagePage{Page: index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view, managementActions(view, &p)), Action: "upload", Error: fmt.Sprintf("%d of %d files were not uploaded.", failures, len(results))}
 	for _, result := range results {
 		page.Uploads = append(page.Uploads, index.UploadResult{Name: result.Name, Error: result.Error})
 	}

@@ -27,7 +27,7 @@ func TestRenderIndex(t *testing.T) {
 		[]domain.Object{
 			{Path: "docs/math/test 2.pdf", Size: 482193, ContentType: "application/pdf", Title: "Контрольная <b>", Tags: []string{"q1"}, UpdatedAt: now},
 			{Path: "docs/math/a.png", Size: 10, ContentType: "image/png", UpdatedAt: now},
-		}, now, nil)
+		}, now, nil, nil)
 	var buf bytes.Buffer
 	if err := th.RenderIndex(&buf, page); err != nil {
 		t.Fatal(err)
@@ -240,13 +240,13 @@ func TestFlags(t *testing.T) {
 			t.Fatalf("file %s flags = %v", f.Name, f.Flags)
 		}
 	}
-	public := BuildPage(Site{}, "", "", nil, []domain.Object{{Path: "p", Visibility: api.Public}}, now, &Session{Full: true})
+	public := BuildPage(Site{}, "", "", nil, []domain.Object{{Path: "p", Visibility: api.Public}}, now, &Session{Full: true}, nil)
 	if public.Files[0].Flags != nil {
 		t.Fatalf("public file flagged: %v", public.Files[0].Flags)
 	}
 	// Anonymous pages never carry flags or a session, so their JSON keeps
 	// its previous shape.
-	anon := BuildPage(Site{}, "", "", []DirEntry{{Path: "d/", Hidden: true}}, []domain.Object{{Path: "p", Visibility: api.Private}}, now, nil)
+	anon := BuildPage(Site{}, "", "", []DirEntry{{Path: "d/", Hidden: true}}, []domain.Object{{Path: "p", Visibility: api.Private}}, now, nil, nil)
 	b, err := json.Marshal(anon)
 	if err != nil {
 		t.Fatal(err)
@@ -263,10 +263,10 @@ func TestFlags(t *testing.T) {
 	}
 	target := &domain.Target{State: domain.ObjectLive, Visibility: api.Unlisted}
 	links := []domain.Object{{Path: "l", Kind: domain.KindSymlink, Visibility: api.Public, Target: target}}
-	if got := BuildPage(Site{}, "", "", nil, links, now, &Session{Full: true}).Files[0].Flags; len(got) != 2 || got[0] != FlagSymlink || got[1] != FlagUnlisted {
+	if got := BuildPage(Site{}, "", "", nil, links, now, &Session{Full: true}, nil).Files[0].Flags; len(got) != 2 || got[0] != FlagSymlink || got[1] != FlagUnlisted {
 		t.Fatalf("symlink flags = %v", got)
 	}
-	if got := BuildPage(Site{}, "", "", nil, links, now, nil).Files[0].Flags; got != nil {
+	if got := BuildPage(Site{}, "", "", nil, links, now, nil, nil).Files[0].Flags; got != nil {
 		t.Fatalf("anonymous symlink flags = %v", got)
 	}
 	if flagSVG("unknown") != "" {

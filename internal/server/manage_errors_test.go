@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.xchunk.org/vela/api"
 	"go.xchunk.org/vela/internal/index"
 	"go.xchunk.org/vela/internal/service"
 )
@@ -93,6 +94,30 @@ func TestManageFailurePage(t *testing.T) {
 			if id == "" || !strings.Contains(log.String(), id) {
 				t.Fatal("missing request ID in internal error log")
 			}
+		}
+	}
+}
+
+func TestManagementActions(t *testing.T) {
+	for _, tc := range []struct {
+		scope                api.Scope
+		prefix, path         string
+		edit, change, upload bool
+	}{
+		{api.ScopeRO, "", "docs/", false, false, false},
+		{api.ScopeRW, "", "", false, false, true},
+		{api.ScopeAdmin, "", "", true, false, true},
+		{api.ScopeRW, "docs/", "docs/", true, false, true},
+		{api.ScopeRW, "docs/", "docs/a/", true, true, true},
+		{api.ScopeAdmin, "docs/", "other/", false, false, false},
+	} {
+		can := managementActions(&index.Session{Write: true}, &service.Principal{Scope: tc.scope, Prefix: tc.prefix})
+		var got index.Actions
+		if can != nil {
+			got = can(tc.path)
+		}
+		if got.EditDirectory != tc.edit || got.Rename != tc.change || got.Move != tc.change || got.Trash != tc.change || got.Upload != tc.upload || got.Share {
+			t.Errorf("%+v: %+v", tc, got)
 		}
 	}
 }

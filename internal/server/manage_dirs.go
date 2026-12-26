@@ -23,7 +23,7 @@ func (s *Server) renderFolder(m *manageRequest, directory string) {
 		s.manageLookupFailure(m, err)
 		return
 	}
-	page := index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view)
+	page := index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view, managementActions(view, &m.p))
 	if err := s.theme.RenderIndex(w, page); err != nil {
 		s.log.Error("render directory", "error", err)
 	}
