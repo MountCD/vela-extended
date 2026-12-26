@@ -51,6 +51,17 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 	if target != "" && action != "directory" {
 		selected = []string{target}
 	}
+	if action == "rename" || action == "move" {
+		// Keep invalid selections for service validation on submission.
+		for i, raw := range selected {
+			if path, _, err := api.CleanPath(raw); err == nil {
+				selected[i] = path
+			}
+		}
+		if target != "" {
+			target = selected[0]
+		}
+	}
 	directory := values.Get("directory")
 	if target != "" {
 		directory = api.ParentPrefix(target)

@@ -65,6 +65,8 @@ func TestWebRename(t *testing.T) {
 		}
 	}
 	expectStatus(t, post("a", "a", a.ID, a.Revision), 303)
+	expectStatus(t, post("/a", "a", a.ID, a.Revision), 303)
+	expectStatus(t, post("/docs/", "docs", "", 0), 303)
 	expectStatus(t, post("a", "A", a.ID, a.Revision), 303)
 	expectStatus(t, post("alias", "shortcut", link.ID, link.Revision), 303)
 	expectStatus(t, post("docs/", "archive", "", 0), 303)
@@ -93,6 +95,11 @@ func TestWebMovePicker(t *testing.T) {
 	h.upload("team/other/deep/file", "x")
 	h.upload("outside/file", "x")
 	form := h.as(cookie, "GET", "/_vela/move?path=team/source/")
+	normalized := h.as(cookie, "GET", "/_vela/move?path=/team/source/")
+	expectStatus(t, normalized, 200)
+	if bytes.Contains(normalized.body, []byte(`name="browse" value="team/source/"`)) {
+		t.Fatal("picker offered the selected directory")
+	}
 	expectStatus(t, form, 200)
 	for _, value := range []string{`name="selected" value="team/source/"`, `name="browse" value="team/other/"`, `name="at" value="team/"`} {
 		if !bytes.Contains(form.body, []byte(value)) {
