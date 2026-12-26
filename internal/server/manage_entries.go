@@ -70,14 +70,15 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 		s.renderFolder(m, directory)
 		return
 	}
-	page := index.ManagePage{Page: index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view, managementActions(view, p)), Action: action, Target: target, ID: values.Get("id")}
+	page := index.ManagePage{Page: index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view, managementActions(view, p)), Action: action, Target: target}
 	page.Title = manageActions[action].title
 	page.Path = folderURL(directory)
+	page.Cancel, page.Submit = page.Path, page.Title
 	if action == "directory/new" {
 		page.Target = ""
 	}
 	if target == "" {
-		page.Selected = selected
+		page.Entries = selected
 	}
 	status := http.StatusOK
 	if r.Method == http.MethodPost && (action == "trash/delete" || action == "directory/new" || action == "trash/restore" || (!bulk && values.Get("apply") == "1")) {
@@ -97,20 +98,30 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 			return
 		}
 	}
-	if err := s.managementFields(r, *p, &page, directory); err != nil {
+	if err := s.managementFields(r, *p, &page, directory, values); err != nil {
 		var handled bool
 		status, page.Error, handled = s.manageFailure(m, err)
 		if handled {
 			return
 		}
 	}
+	if r.Method == http.MethodPost && status != http.StatusPreconditionFailed {
+		applySubmittedFields(page.Fields, values)
+	}
 	w.WriteHeader(status)
 	s.renderManagement(w, page)
 }
 
-func (s *Server) managementFields(r *http.Request, p service.Principal, page *index.ManagePage, directory string) error {
+func (s *Server) managementFields(r *http.Request, p service.Principal, page *index.ManagePage, directory string, values url.Values) error {
 	field := func(name, label, value string, options ...string) {
-		page.Fields = append(page.Fields, index.Field{Name: name, Label: label, Value: value, Options: options, Type: "text"})
+		f := index.Field{Name: name, Label: label, Value: value, Type: "text"}
+		if len(options) > 0 {
+			f.Type = "select"
+		}
+		for _, option := range options {
+			f.Options = append(f.Options, index.Option{Value: option, Label: option})
+		}
+		page.Fields = append(page.Fields, f)
 	}
 	hidden := func(name, value string) {
 		page.Fields = append(page.Fields, index.Field{Name: name, Value: value, Type: "hidden"})
@@ -171,6 +182,7 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 	case "trash":
 		return s.trashFields(r, p, page)
 	case "trash/restore":
+		hidden("id", values.Get("id"))
 		field("directory", "Destination (optional)", "")
 	}
 	return nil
@@ -288,4 +300,16 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 		return "", "", invalid
 	}
 	return directory, "", err
+}
+
+// applySubmittedFields keeps user input while retaining server-generated hidden values.
+func applySubmittedFields(fields []index.Field, values url.Values) {
+	for i, field := range fields {
+		if field.Type == "hidden" || field.Type == "file" {
+			continue
+		}
+		if values.Has(field.Name) || field.Type == "checkbox" {
+			fields[i].Value = values.Get(field.Name)
+		}
+	}
 }

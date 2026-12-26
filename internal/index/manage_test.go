@@ -53,10 +53,42 @@ func TestManagementControls(t *testing.T) {
 		t.Error("select all should check both entries")
 	}
 	buf.Reset()
-	if err := theme.RenderManage(&buf, ManagePage{Page: page, Action: "visibility", Fields: []Field{{Name: "visibility", Options: []string{"private", "public"}, Value: "private"}}}); err != nil {
+	if err := theme.RenderManage(&buf, ManagePage{Page: page, Action: "visibility", Fields: []Field{{Name: "visibility", Type: "select", Options: []Option{{Value: "private", Label: "private"}, {Value: "public", Label: "public"}}, Value: "private"}}}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(buf.String(), "selected>private") {
 		t.Error("missing selected visibility")
+	}
+}
+
+func TestFormFields(t *testing.T) {
+	theme, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := ManagePage{Page: Page{Session: &Session{}}, Action: "metadata", Submit: "Save", Cancel: "/", Entries: make([]string, 12)}
+	for _, kind := range []string{"text", "textarea", "select", "radio", "checkbox", "file", "datetime-local", "hidden"} {
+		field := Field{Type: kind, Name: kind, Label: kind, Value: "chosen", Hint: "Hint"}
+		if kind == "text" || kind == "textarea" {
+			field.Value = `"<script>`
+			field.Error = "Invalid"
+		}
+		if kind == "select" || kind == "radio" {
+			field.Options = []Option{{Value: "chosen", Label: "Choice"}}
+		}
+		page.Fields = append(page.Fields, field)
+	}
+	var buf bytes.Buffer
+	if err := theme.RenderManage(&buf, page); err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{`<legend>radio</legend>`, `selected>Choice`, `and 2 more`, `aria-describedby="text-message"`, `aria-describedby="select-message"`, `&lt;script&gt;`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(html, "<script>") || strings.Count(html, "autofocus") != 1 || strings.Count(html, "checked") != 2 || strings.Count(html, `name="selected"`) != 12 {
+		t.Error("invalid form markup")
 	}
 }

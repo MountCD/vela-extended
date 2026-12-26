@@ -116,11 +116,13 @@ func (s *Server) webUpload(m *manageRequest) {
 	}
 	page := index.ManagePage{Page: index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view, managementActions(view, &p)), Action: "upload", Error: fmt.Sprintf("%d of %d files were not uploaded.", failures, len(results))}
 	for _, result := range results {
-		page.Uploads = append(page.Uploads, index.UploadResult{Name: result.Name, Error: result.Error})
+		page.Results = append(page.Results, index.UploadRow{Name: result.Name, Error: result.Error})
 	}
 	page.Title = "Upload"
 	page.Path = folderURL(directory)
-	_ = s.managementFields(r, p, &page, directory)
+	page.Submit, page.Cancel = page.Title, page.Path
+	_ = s.managementFields(r, p, &page, directory, fields)
+	applySubmittedFields(page.Fields, fields)
 	s.renderManagement(w, page)
 }
 

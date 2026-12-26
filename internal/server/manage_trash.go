@@ -14,13 +14,13 @@ func (s *Server) trashFields(r *http.Request, p service.Principal, page *index.M
 	if err != nil {
 		return err
 	}
-	page.TrashBefore, page.TrashNext = before, next
+	page.Trash = &index.TrashView{Before: before, Next: next}
 	for _, g := range groups {
 		name := g.Path
 		if name == "" {
 			name = "Selected items"
 		}
-		page.Groups = append(page.Groups, index.Group{ID: g.ID, Name: name, Count: g.Count, DeletedAt: g.DeletedAt})
+		page.Trash.Groups = append(page.Trash.Groups, index.Group{ID: g.ID, Name: name, Count: g.Count, DeletedAt: g.DeletedAt})
 	}
 	return nil
 }

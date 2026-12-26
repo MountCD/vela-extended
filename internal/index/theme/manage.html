@@ -3,14 +3,14 @@
 <h1>{{.Title}}</h1>
 {{if .Error}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
 {{if .Session.Notice}}<p class="notice" role="status">{{.Session.Notice}}</p>{{end}}
-{{if .Uploads}}
+{{if .Results}}
 <table class="table">
 <thead><tr><th scope="col">Name</th><th scope="col">Result</th></tr></thead>
-<tbody>{{range .Uploads}}
+<tbody>{{range .Results}}
 <tr><td>{{.Name}}</td><td>{{if .Error}}{{.Error}}{{else}}Uploaded{{end}}</td></tr>
 {{end}}</tbody></table>
 {{end}}
-{{if eq .Action "trash"}}
+{{with .Trash}}
 {{if .Groups}}
 <table class="table">
 <thead><tr><th scope="col">Name</th><th scope="col">Items</th><th scope="col">Deleted</th><th scope="col">Actions</th></tr></thead>
@@ -18,27 +18,37 @@
 <tr><td>{{.Name}}</td><td>{{.Count}}</td><td><time datetime="{{iso .DeletedAt}}">{{date .DeletedAt}}</time></td><td><a class="button" href="/_vela/trash/restore?id={{.ID}}">Restore</a></td></tr>
 {{end}}</tbody></table>
 {{else}}<p class="empty">The trash is empty.</p>{{end}}
-{{if or .TrashBefore .TrashNext}}
+{{if or .Before .Next}}
 <nav class="toolbar" aria-label="Trash pages">
-{{if .TrashBefore}}<a class="button" href="/_vela/trash">Previous</a>{{end}}
-{{if .TrashNext}}<a class="button" href="/_vela/trash?before={{.TrashNext}}">Next</a>{{end}}
+{{if .Before}}<a class="button" href="/_vela/trash">Previous</a>{{end}}
+{{if .Next}}<a class="button" href="/_vela/trash?before={{.Next}}">Next</a>{{end}}
 </nav>
 {{end}}
 {{else}}
 <form class="form" action="/_vela/{{.Action}}" method="post" {{if eq .Action "upload"}}enctype="multipart/form-data"{{end}}>
 <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
-{{if .ID}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
 {{if .Target}}<input type="hidden" name="path" value="{{.Target}}"><p>{{.Target}}</p>{{end}}
-{{range .Selected}}<input type="hidden" name="selected" value="{{.}}">{{end}}
+{{range $i,$path:=.Entries}}<input type="hidden" name="selected" value="{{$path}}">{{if lt $i 10}}<p>{{$path}}</p>{{end}}{{end}}
+{{if .MoreEntries}}<p>and {{.MoreEntries}} more</p>{{end}}
 {{range .Fields}}
 {{if eq .Type "hidden"}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
-{{else}}<label>{{.Label}}
-{{if .Options}}{{$field := .}}<select name="{{.Name}}" {{if .Required}}required{{end}}>{{range .Options}}<option {{if eq . $field.Value}}selected{{end}}>{{.}}</option>{{end}}</select>
-{{else if eq .Type "textarea"}}<textarea name="{{.Name}}" {{if .Required}}required{{end}}>{{.Value}}</textarea>
-{{else}}<input type="{{.Type}}" name="{{.Name}}" value="{{.Value}}" {{if .Required}}required{{end}} {{if eq .Type "file"}}multiple{{end}}>{{end}}
-</label>{{end}}
+{{else}}
+{{$field:=.}}
+{{if eq .Type "radio"}}<fieldset><legend>{{.Label}}</legend>
+{{range $i,$option:=.Options}}<label><input type="radio" name="{{$field.Name}}" value="{{.Value}}" {{if eq .Value $field.Value}}checked{{end}} {{if $field.Required}}required{{end}} {{if and $field.Autofocus (eq $i 0)}}autofocus{{end}} {{template "description" $field}}>{{.Label}}</label>{{with .Hint}}<small>{{.}}</small>{{end}}{{end}}
+{{else}}
+<label for="{{.Name}}">{{.Label}}</label>
+{{if eq .Type "select"}}<select {{template "attributes" .}}>{{range .Options}}<option value="{{.Value}}" {{if eq .Value $field.Value}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+{{else if eq .Type "textarea"}}<textarea {{template "attributes" .}}>{{.Value}}</textarea>
+{{else}}<input type="{{.Type}}" {{template "attributes" .}} {{if eq .Type "file"}}multiple{{else}}value="{{.Value}}"{{end}} {{if and (eq .Type "checkbox") .Value}}checked{{end}}>{{end}}
 {{end}}
-<div class="toolbar"><button class="button button-primary">{{.Title}}</button><a class="button" href="/_vela/directory?path={{.Directory}}">Cancel</a></div>
+{{if or .Error .Hint}}<small id="{{.Name}}-message">{{if .Error}}{{.Error}}{{else}}{{.Hint}}{{end}}</small>{{end}}
+{{if eq .Type "radio"}}</fieldset>{{end}}
+{{end}}{{end}}
+{{range .Info}}<p>{{.}}</p>{{end}}
+<div class="toolbar"><button class="button button-primary">{{.Submit}}</button><a class="button" href="{{.Cancel}}">Cancel</a></div>
 </form>
 {{end}}
 {{end}}
+{{define "description"}}{{if or .Error .Hint}}aria-describedby="{{.Name}}-message"{{end}} {{if .Error}}aria-invalid="true"{{end}}{{end}}
+{{define "attributes"}}id="{{.Name}}" name="{{.Name}}" {{if .Required}}required{{end}} {{if .Autofocus}}autofocus{{end}} {{if .MaxLength}}maxlength="{{.MaxLength}}"{{end}} {{template "description" .}}{{end}}
