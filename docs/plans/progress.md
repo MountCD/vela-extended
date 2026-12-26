@@ -14,7 +14,7 @@ entry below. Sessions of the final review end with `done`.
 | 01.1 Authority and pipeline | approved | 573e763–cb1e0e4 | [Review](../../reviews/01-1.md) |
 | 01.2 Page model and components | approved | d0bc68f–b86c2e7 | [Review](../../reviews/01-2.md) |
 | 01.3 Directories and upload | approved | fac15c1–d03bff4 | [Review](../../reviews/01-3.md) |
-| 01.4 Rename and move | review | 649b9de–af6c613 | [Review](../../reviews/01-4.md) |
+| 01.4 Rename and move | approved | 649b9de–af6c613 | [Review](../../reviews/01-4.md) |
 | 01.5 Metadata, visibility, settings | open | | |
 | 01.6 Selection and trash | open | | |
 | 01.7 Browser tests and documentation | open | | |
@@ -69,7 +69,8 @@ None.
 
 Newest first: `stage — note`.
 
-- 01.4 follow-up — Please recheck P01.4-R4 and R5. Directory rename checks
+- 01.4 approved — All five findings are closed through af6c613.
+  The follow-up review confirmed R4 and R5. Directory rename checks
   stored children, including expired files and broken links. The scoped
   HTTP test compares both 409 responses before and after target deletion.
   A second service uploads a child just before Update. Passed make test,
