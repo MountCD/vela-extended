@@ -140,9 +140,12 @@ func TestRootIndex(t *testing.T) {
 }
 
 func TestWebAuth(t *testing.T) {
+	if _, err := Load(nil, env(map[string]string{"VELA_WEB_WRITE": "on"})); err == nil {
+		t.Fatal("web writes require web sign-in")
+	}
 	t.Parallel()
 	c, err := Load(nil, env(map[string]string{"VELA_PUBLIC_URL": "https://store.example.com"}))
-	if err != nil || c.WebAuth || c.WebInsecureCookie || c.WebSessionIdle != 7*api.Day || c.WebSessionMax != 30*api.Day {
+	if err != nil || c.WebAuth || c.WebWrite || c.WebInsecureCookie || c.WebSessionIdle != 7*api.Day || c.WebSessionMax != 30*api.Day {
 		t.Fatalf("web defaults = %+v, %v", c, err)
 	}
 	for _, tc := range []struct {
@@ -150,6 +153,7 @@ func TestWebAuth(t *testing.T) {
 		serve bool
 	}{
 		{map[string]string{"VELA_WEB_AUTH": "on", "VELA_PUBLIC_URL": "https://store.example.com"}, true},
+		{map[string]string{"VELA_WEB_WRITE": "on", "VELA_WEB_AUTH": "on", "VELA_PUBLIC_URL": "https://store.example.com"}, true},
 		{map[string]string{"VELA_WEB_AUTH": "ON", "VELA_PUBLIC_URL": "http://127.0.0.1:8080"}, false},
 		{map[string]string{"VELA_WEB_AUTH": "true", "VELA_WEB_INSECURE_COOKIE": "1", "VELA_PUBLIC_URL": "http://127.0.0.1:8080"}, true},
 		{map[string]string{"VELA_WEB_AUTH": "off", "VELA_PUBLIC_URL": "http://127.0.0.1:8080"}, true},

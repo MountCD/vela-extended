@@ -14,10 +14,17 @@ settings and assumptions needed to adapt the supplied configurations.
 | [Configuration](configuration.md) | Defaults, precedence, validation, CLI profiles | `internal/config/`, `internal/cli/config/` |
 | [Storage and recovery](storage.md) | Publication, collection, delivery, capacity, backup and migration guarantees | `internal/content/`, `internal/blob/`, `internal/r2/`, `internal/store/`, `internal/velad/` |
 | [Theme contract](theme.md) | Template files, data, helpers, and browser constraints | `internal/index/`, `internal/server/public.go` |
+| [WebUI design](specs/webui-design.md) | Visual style, components, and rules for extending the WebUI | `internal/index/theme/`, `internal/index/icons.go` |
 | [Web sign-in](web-auth.md) | Sessions, signed-in views, caching, and browser policies | `internal/service/web.go`, `internal/service/webview.go`, `internal/server/web.go` |
 | [Contributing](../CONTRIBUTING.md) | Toolchain, verification, and change process | `Makefile`, `.github/workflows/` |
 
 ## Specifications and historical records
+
+Focused specifications of work in progress: [web management](specs/webui-management.md),
+[drag and drop](specs/webui-drag-drop.md), [Vela Auth](specs/vela-auth.md),
+[accounts and sharing](specs/user-access.md), and [passkeys](specs/passkeys.md). Each
+states in its first lines what is implemented. The [implementation plans](plans/README.md)
+divide this work into stages and record progress.
 
 [SPEC.md](SPEC.md) defines the original design and API v1; section 21 records
 accepted changes. [SPEC-storage.md](SPEC-storage.md) describes the storage

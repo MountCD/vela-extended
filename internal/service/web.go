@@ -68,6 +68,12 @@ func (s *Service) SignIn(ctx context.Context, token string) (WebSignIn, error) {
 // Unknown, malformed, idle, expired and revoked-key sessions are all the same
 // ErrUnauthorized; the caller treats the request as anonymous.
 func (s *Service) WebSession(ctx context.Context, id string) (Principal, error) {
+	principal, err := s.ResolveWebPrincipal(ctx, id)
+	return readOnly(principal), err
+}
+
+// ResolveWebPrincipal returns the current key authority for opt-in web management.
+func (s *Service) ResolveWebPrincipal(ctx context.Context, id string) (Principal, error) {
 	unauthorized := newErr(ErrUnauthorized, nil, "invalid or expired web session")
 	hash, ok := parseWebSessionID(id)
 	if !ok {
@@ -103,7 +109,7 @@ func (s *Service) WebSession(ctx context.Context, id string) (Principal, error) 
 			s.log.Warn("could not record key usage", "key_id", k.ID, "error", err)
 		}
 	}
-	return readOnly(Principal{KeyID: k.ID, Name: k.Name, Scope: k.Scope, Prefix: k.Prefix}), nil
+	return Principal{KeyID: k.ID, Name: k.Name, Scope: k.Scope, Prefix: k.Prefix}, nil
 }
 
 // webSessionTouchInterval keeps activity writes hourly, but frequent enough

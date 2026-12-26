@@ -2,6 +2,9 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/url"
@@ -69,7 +72,11 @@ func (s *Server) session(r *http.Request) *service.Principal {
 	if id == "" {
 		return nil
 	}
-	p, err := s.svc.WebSession(r.Context(), id)
+	resolve := s.svc.WebSession
+	if s.opts.WebWrite {
+		resolve = s.svc.ResolveWebPrincipal
+	}
+	p, err := resolve(r.Context(), id)
 	if err != nil {
 		if !errors.Is(err, service.ErrUnauthorized) && r.Context().Err() == nil {
 			s.log.Error("web session lookup failed", "request_id", ri.id, "error", err)
@@ -308,4 +315,15 @@ func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int,
 	h.Set("X-Robots-Tag", noIndex)
 	w.WriteHeader(status)
 	_, _ = buf.WriteTo(w)
+}
+
+// The domain-separated digest binds forms to a session without exposing its cookie.
+func (s *Server) csrfToken(r *http.Request) string {
+	digest := sha256.Sum256([]byte("vela-web-csrf:" + s.cookieValue(r)))
+	return base64.RawURLEncoding.EncodeToString(digest[:])
+}
+
+func (s *Server) validWebPost(r *http.Request, token string) bool {
+	return r.Method == http.MethodPost && s.sameOrigin(r) &&
+		subtle.ConstantTimeCompare([]byte(token), []byte(s.csrfToken(r))) == 1
 }

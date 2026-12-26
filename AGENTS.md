@@ -44,6 +44,8 @@ examples/caddy      Caddy alternative for fs-direct and r2, checked by validate-
 examples/           Docker and environment examples for fs-direct, fs-accel, and R2/S3
 test/e2e            delivery through a real nginx in Docker (build tag e2e)
 docs/SPEC.md        the specification
+docs/specs/         focused specifications: webui-design.md (WebUI style and extension rules)
+docs/plans/         staged implementation plans; read README.md there before working on a stage
 ```
 
 ### Layering
@@ -95,11 +97,13 @@ Use reserved example domains, documentation IP ranges, and neutral paths in sour
 - **Logging**: `log/slog`, one structured line per request (method, route, path, status, bytes, duration, request_id, ip, key_id). Never log API keys, the `Authorization` header, signatures, cookies, session IDs, request bodies or any query string. The access log deliberately has no query.
 - **Time**: UTC everywhere; the database stores Unix milliseconds; the API shows RFC 3339 with seconds.
 - **Tests**: the service is tested on real SQLite and a real filesystem in a temporary directory, using a fake clock. HTTP tests use `internal/testutil`. Prefer table tests for rules such as paths, durations and tags.
+- **WebUI**: read [`docs/specs/webui-design.md`](docs/specs/webui-design.md) before changing `internal/index/theme/`, `internal/index/icons.go` or adding a page. Reuse its tokens and components, follow its extension steps, and record new components and deliberate exceptions there in the same pull request.
 - **Dependencies** are kept minimal. Current ones and why:
   - `modernc.org/sqlite`: pure-Go SQLite, which keeps the build cgo-free.
   - `github.com/spf13/cobra`: command trees, help and shell completion for both binaries.
   - `github.com/oklog/ulid/v2`: ULIDs.
   - `golang.org/x/text`: Unicode NFC.
+  - `golang.org/x/crypto`: Argon2id password hashing for the standalone Vela Auth server.
   - `golang.org/x/term`: no-echo key input and TTY detection.
   - `golang.org/x/sys`: Windows DACLs for the private CLI config (it already came in through `x/term`).
   - `github.com/pelletier/go-toml/v2`: the CLI config.
@@ -108,6 +112,8 @@ Use reserved example domains, documentation IP ranges, and neutral paths in sour
 
   Justify any new dependency here.
 - **Commits** are atomic, always, for every agent and every task: one logical change per commit, each building with green `make test` and `make lint`. Commit as you go, as soon as a logical step is complete; never batch unrelated changes or a whole feature into one commit, and never mix refactoring, behavior changes and documentation in the same commit. Use Conventional Commits (`feat(scope): ...`, `fix(R-001): ...`, `docs: ...`). Mainline branch is `master`.
+
+The [management contract](docs/specs/webui-management.md) governs opt-in writes. The [Vela Auth contract](docs/specs/vela-auth.md) governs accounts and OIDC, the [access contract](docs/specs/user-access.md) personal spaces and grants. Enable each feature only after its authorization checks are operational.
 
 ## Security invariants (review checklist)
 
@@ -124,7 +130,7 @@ Use reserved example domains, documentation IP ranges, and neutral paths in sour
 11. API keys are managed only by `velad key ...` inside the container, never over HTTP.
 12. Paths are validated in one place (`api.CleanObjectPath`/`CleanPrefix`): NFC, no empty/dot segments, no control characters or backslashes, length limits, reserved first segments (`api`, `s`, `_vela`, `_blobs`, `healthz`, `robots.txt`, `favicon.ico`). Non-canonical API URLs are rejected rather than redirected.
 13. In accel mode, velad never sends `Cache-Control` directly (nginx would forward it *and* add the `X-Vela-Cache-Control` copy); the e2e test checks that every header arrives exactly once and nothing internal leaks.
-14. Web sessions (`docs/web-auth.md`) are read-only, re-read their key on every request (revocation is immediate) and see only the anonymous view plus their key's prefix; elsewhere they get the anonymous answer, 404 included. Every response for a session is `private, no-store`, public responses vary by `Cookie`, sign-in and sign-out accept only same-origin POSTs, and failed sign-ins are rate limited per IP. While sign-in is enabled, every upload except raster images, audio, video, PDF and plain text is served with a CSP sandbox, because the origin holds the session cookie.
+14. Web sessions (`docs/web-auth.md`) are read-only by default. Key sessions re-read their key on every request (revocation is immediate) and see only the anonymous view plus their key's prefix; elsewhere they get the anonymous answer, 404 included. Every response for a session is `private, no-store`, public responses vary by `Cookie`, sign-in and sign-out accept only same-origin POSTs, and failed sign-ins are rate limited per IP. While sign-in is enabled, every upload except raster images, audio, video, PDF and plain text is served with a CSP sandbox, because the origin holds the session cookie.
 15. Symlinks (`docs/SPEC-symlinks.md`) resolve one level, by object ID, to a file. The key prefix must cover the symlink's path and its target's current path, at creation and on every authenticated read (a target outside the prefix is `gone`, 404 to download, never 403). Anonymous delivery, the index, web sessions and signed links use the effective visibility, the stricter of the symlink's and its target's, and need a live target. Content is never written through a symlink (`409 is_symlink`), and symlinks never reference or queue blobs.
 
 ## What counts as a breaking change in API v1
@@ -145,7 +151,7 @@ Not breaking: new endpoints, new optional request fields or headers, new respons
 - Introduce cgo (the race detector in tests is the only exception).
 - Log query strings of signed links, or any key or signature.
 - Accept API keys anywhere but the `Authorization` header and the body of the web sign-in form.
-- Let a web session write anything, or serve uploads that browsers may run as documents without the sandbox while sign-in is enabled.
+- Allow web writes outside the opt-in management contract, or serve uploads that browsers may run as documents without the sandbox while sign-in is enabled.
 - Let nginx make access decisions or serve `blobs/` outside the internal location.
 - Answer 403 where existence must stay hidden (public side, signed links).
 - Bypass `api` path validation or the service's prefix checks, including the target prefix check of symlinks.

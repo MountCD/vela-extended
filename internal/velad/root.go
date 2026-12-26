@@ -63,6 +63,7 @@ func NewCommand(env Env) *cobra.Command {
 	root.AddCommand(
 		serve,
 		newKeyCommand(env),
+		newUserCommand(env),
 		newSigningCommand(env),
 		newSessionCommand(env),
 		newJanitorCommand(env),
