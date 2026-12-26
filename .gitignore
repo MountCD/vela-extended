@@ -22,3 +22,7 @@ coverage.*
 !.env.example
 *.env
 !*.env.example
+
+test/webui/node_modules/
+test/webui/test-results/
+test/webui/playwright-report/
