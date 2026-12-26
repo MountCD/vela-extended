@@ -66,7 +66,12 @@ func (s *Server) formError(p service.Principal, err error) (status int, text str
 	case errors.Is(e.Kind, service.ErrTooLarge):
 		limit, _ := e.Details["limit_bytes"].(int64)
 		return http.StatusRequestEntityTooLarge, "The file is larger than the upload limit of " + units.FormatSize(limit) + ".", false
-	case errors.Is(e.Kind, service.ErrNotFound) || errors.Is(e.Kind, service.ErrForbidden):
+	case errors.Is(e.Kind, service.ErrNotFound):
+		if path, ok := e.Details["missing_selection"].(string); ok && p.Covers(path) {
+			return http.StatusNotFound, "This entry is no longer available: " + path, true
+		}
+		return http.StatusNotFound, "There is nothing at this address.", true
+	case errors.Is(e.Kind, service.ErrForbidden):
 		return http.StatusNotFound, "There is nothing at this address.", true
 	case errors.Is(e.Kind, service.ErrUnauthorized):
 		return http.StatusUnauthorized, "Your session has ended. Sign in and try again.", true

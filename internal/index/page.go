@@ -107,6 +107,7 @@ type Page struct {
 	// Directory is the canonical prefix without a leading slash.
 	Directory    string    `json:"-"`
 	Can          Actions   `json:"-"`
+	Bulk         Actions   `json:"-"`
 	Title        string    `json:"title"`
 	Description  string    `json:"description"`
 	NoIndex      bool      `json:"noindex"`
@@ -214,6 +215,16 @@ func BuildPage(site Site, version, prefix string, dirs []DirEntry, files []domai
 		p.Title = api.BaseName(prefix)
 		p.Parent = "/" + api.EscapePath(api.ParentPrefix(prefix))
 	}
+	// A selection may include directories, whose metadata applies to their files.
+	include := func(a Actions) {
+		if !a.Select {
+			return
+		}
+		p.Bulk.Move = p.Bulk.Move || a.Move
+		p.Bulk.Trash = p.Bulk.Trash || a.Trash
+		p.Bulk.EditVisibility = p.Bulk.EditVisibility || a.EditVisibility
+		p.Bulk.EditMetadata = p.Bulk.EditMetadata || a.EditMetadata || a.EditDirectory
+	}
 	for _, d := range dirs {
 		row := Dir{Path: d.Path, CSRF: csrf, Can: can(d.Path),
 			Title: d.Title, Description: d.Description,
@@ -225,6 +236,7 @@ func BuildPage(site Site, version, prefix string, dirs []DirEntry, files []domai
 		if session != nil {
 			row.Flags = dirFlags(d)
 		}
+		include(row.Can)
 		p.Dirs = append(p.Dirs, row)
 	}
 	for _, o := range files {
@@ -245,6 +257,9 @@ func BuildPage(site Site, version, prefix string, dirs []DirEntry, files []domai
 			Kind:        KindOf(o.Path, o.ContentType),
 			Flags:       fileFlags(session, o),
 		})
+	}
+	for _, file := range p.Files {
+		include(file.Can)
 	}
 	sort.SliceStable(p.Dirs, func(i, j int) bool { return NaturalLess(p.Dirs[i].Name, p.Dirs[j].Name) })
 	sort.SliceStable(p.Files, func(i, j int) bool { return NaturalLess(p.Files[i].Name, p.Files[j].Name) })

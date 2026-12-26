@@ -39,6 +39,9 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 			s.publicError(w, r, http.StatusBadRequest, "Nothing selected", "Select files or directories first.")
 			return
 		}
+		if action == "metadata" && len(selected) == 1 && !strings.HasSuffix(selected[0], "/") {
+			target = selected[0]
+		}
 		if action == "trash" {
 			action = "trash/delete"
 		}
@@ -140,7 +143,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 			return
 		}
 	}
-	if r.Method == http.MethodPost && status != http.StatusPreconditionFailed && (!bulk || action != "move") {
+	if !bulk && r.Method == http.MethodPost && status != http.StatusPreconditionFailed && (!bulk || action != "move") {
 		applySubmittedFields(page.Fields, values)
 	}
 	if invalidField != "" {

@@ -45,6 +45,9 @@ func selection(ctx context.Context, w Reader, p Principal, paths []string) ([]do
 				return nil, "", err
 			}
 			if len(tree) == 0 {
+				if p.Web && len(paths) > 1 {
+					return nil, "", newErr(ErrNotFound, map[string]any{"missing_selection": path}, "directory not found")
+				}
 				return nil, "", notFoundf("directory not found")
 			}
 			objects = append(objects, tree...)
@@ -52,6 +55,9 @@ func selection(ctx context.Context, w Reader, p Principal, paths []string) ([]do
 		}
 		o, err := w.ObjectByPath(ctx, path)
 		if isNotFound(err) {
+			if p.Web && len(paths) > 1 {
+				return nil, "", newErr(ErrNotFound, map[string]any{"missing_selection": path}, "object not found")
+			}
 			return nil, "", notFoundf("object not found")
 		}
 		if err != nil {

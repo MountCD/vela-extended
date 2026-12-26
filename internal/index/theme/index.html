@@ -62,12 +62,12 @@
 </ul>{{if .Can.Upload}}{{if not (or .Dirs .Files)}}<p class="empty">This directory is empty. It is kept once it holds a file.</p>{{end}}{{end}}
 {{else}}
 <p class="empty">{{if .Can.Upload}}This directory is empty. It is kept once it holds a file.{{else}}Nothing here yet.{{end}}</p>
-{{end}}{{if .Can.Upload}}{{if .Session.Select}}
+{{end}}{{if .Can.Select}}{{if .Session.Select}}
 <div class="selection">
-<button class="button" form="bulk" name="action" value="move">Move</button>
-<button class="button" form="bulk" name="action" value="metadata">Metadata</button>
-<button class="button" form="bulk" name="action" value="visibility">Visibility</button>
-<button class="button" form="bulk" name="action" value="trash">Move to trash</button>
+{{if .Bulk.Move}}<button class="button" form="bulk" name="action" value="move">Move</button>{{end}}
+{{if .Bulk.EditMetadata}}<button class="button" form="bulk" name="action" value="metadata">Metadata</button>{{end}}
+{{if .Bulk.EditVisibility}}<button class="button" form="bulk" name="action" value="visibility">Visibility</button>{{end}}
+{{if .Bulk.Trash}}<button class="button" form="bulk" name="action" value="trash">Move to trash</button>{{end}}
 </div>{{end}}{{end}}
 {{end}}
 
