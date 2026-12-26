@@ -60,7 +60,11 @@ func (s *Server) managementSession(r *http.Request, p *service.Principal) *index
 		view.All = view.Select && r.URL.Query().Get("all") == "1"
 		switch r.URL.Query().Get("result") {
 		case "uploaded":
-			n, err := strconv.Atoi(r.URL.Query().Get("n"))
+			count := r.URL.Query().Get("n")
+			if strings.Trim(count, "0123456789") != "" {
+				break
+			}
+			n, err := strconv.Atoi(count)
 			if err == nil && n > 0 && n <= 1000000 {
 				suffix := " files."
 				if n == 1 {

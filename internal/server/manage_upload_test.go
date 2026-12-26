@@ -17,6 +17,25 @@ import (
 	"go.xchunk.org/vela/internal/testutil"
 )
 
+func TestUploadNoticeCount(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.AdminKey)
+	for _, count := range []string{"", "0", "-1", "%2B3", "3.0", "1000001", "999999999999999999999"} {
+		page := h.as(cookie, "GET", "/?result=uploaded&n="+count)
+		expectStatus(t, page, 200)
+		if bytes.Contains(page.body, []byte("Uploaded ")) {
+			t.Errorf("unexpected notice for %q", count)
+		}
+	}
+	for count, notice := range map[string]string{"1": "Uploaded 1 file.", "1000000": "Uploaded 1000000 files."} {
+		page := h.as(cookie, "GET", "/?result=uploaded&n="+count)
+		expectStatus(t, page, 200)
+		if !bytes.Contains(page.body, []byte(notice)) {
+			t.Errorf("missing notice for %q", count)
+		}
+	}
+}
+
 func TestUploadFormAndResults(t *testing.T) {
 	h := managementHarness(t)
 	cookie := h.session(h.ts.AdminKey)
