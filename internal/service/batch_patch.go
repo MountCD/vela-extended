@@ -45,6 +45,13 @@ func (s *Service) PatchBatch(ctx context.Context, p Principal, paths []string, b
 	}
 	var count int
 	err = s.store.Update(ctx, func(w Writer) error {
+		p, err := s.current(ctx, w, p)
+		if err != nil {
+			return err
+		}
+		if err := p.require(api.ScopeRW); err != nil {
+			return err
+		}
 		objects, _, err := selection(ctx, w, p, paths)
 		if err != nil {
 			return err

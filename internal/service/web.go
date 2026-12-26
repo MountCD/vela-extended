@@ -16,7 +16,7 @@ import (
 // key (docs/SPEC-web.md). A session is a thin wrapper around that key, not a
 // new credential: the cookie carries only a random session ID, the database
 // stores its SHA-256, and the key is read again on every request, so revoking
-// the key ends its sessions immediately. Sessions are always read-only.
+// the key ends its sessions immediately. Only opt-in management resolves write authority.
 const (
 	// DefaultWebSessionIdle is the sliding idle timeout of a session.
 	DefaultWebSessionIdle = 7 * api.Day
@@ -109,7 +109,7 @@ func (s *Service) ResolveWebPrincipal(ctx context.Context, id string) (Principal
 			s.log.Warn("could not record key usage", "key_id", k.ID, "error", err)
 		}
 	}
-	return Principal{KeyID: k.ID, Name: k.Name, Scope: k.Scope, Prefix: k.Prefix}, nil
+	return Principal{Web: true, KeyID: k.ID, Name: k.Name, Scope: k.Scope, Prefix: k.Prefix}, nil
 }
 
 // webSessionTouchInterval keeps activity writes hourly, but frequent enough
@@ -123,6 +123,7 @@ func (s *Service) webSessionTouchInterval() time.Duration {
 // readOnly limits a session principal to reads whatever its key may do, so a
 // session can never authorize a change even if a write path accepted one.
 func readOnly(p Principal) Principal {
+	p.Web = false
 	p.Scope = api.ScopeRO
 	return p
 }

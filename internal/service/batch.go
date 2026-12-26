@@ -70,6 +70,13 @@ func (s *Service) TrashBatch(ctx context.Context, p Principal, paths []string) (
 	}
 	group := TrashGroup{ID: s.ids.New(), Kind: "selection", DeletedAt: s.now()}
 	err := s.store.Update(ctx, func(w Writer) error {
+		p, err := s.current(ctx, w, p)
+		if err != nil {
+			return err
+		}
+		if err := p.require(api.ScopeRW); err != nil {
+			return err
+		}
 		objects, base, err := selection(ctx, w, p, paths)
 		if err != nil {
 			return err
@@ -135,6 +142,18 @@ func (s *Service) RestoreGroup(ctx context.Context, p Principal, id, destination
 	}
 	var count int
 	err = s.store.Update(ctx, func(w Writer) error {
+		p, err := s.current(ctx, w, p)
+		if err != nil {
+			return err
+		}
+		if err := p.require(api.ScopeRW); err != nil {
+			return err
+		}
+		if destination != "" {
+			if err := p.checkPath(dest); err != nil {
+				return err
+			}
+		}
 		entries, err := w.TrashGroup(ctx, id)
 		if err != nil {
 			return err

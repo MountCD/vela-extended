@@ -320,6 +320,13 @@ func (s *Service) writeDir(ctx context.Context, p Principal, raw string, opts Di
 	}
 	created := false
 	err = s.store.Update(ctx, func(w Writer) error {
+		p, err := s.current(ctx, w, p)
+		if err != nil {
+			return err
+		}
+		if _, err := dirWritePrefix(p, raw); err != nil {
+			return err
+		}
 		rule, err := w.DirPolicyByPrefix(ctx, prefix)
 		exists := err == nil
 		if err != nil && !isNotFound(err) {

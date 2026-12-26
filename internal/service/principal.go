@@ -1,11 +1,14 @@
 package service
 
 import (
+	"context"
+
 	"go.xchunk.org/vela/api"
 )
 
 // Principal is the authenticated API key on whose behalf an operation runs.
 type Principal struct {
+	Web    bool // Revalidate management authority in the write transaction.
 	KeyID  string
 	Name   string
 	Scope  api.Scope
@@ -44,4 +47,21 @@ func (p Principal) scopeListing(prefix string) (within string, err error) {
 	default:
 		return "", p.checkPath(prefix)
 	}
+}
+
+// A streamed web upload may outlive its key's authority. Read through the
+// transaction so revocation and the write have a single serialization order.
+func (s *Service) current(ctx context.Context, r Reader, p Principal) (Principal, error) {
+	if !p.Web {
+		return p, nil
+	}
+	k, err := r.APIKeyByID(ctx, p.KeyID)
+	if isNotFound(err) || (err == nil && k.RevokedAt != nil) {
+		return Principal{}, newErr(ErrUnauthorized, nil, "invalid or expired web session")
+	}
+	if err != nil {
+		return Principal{}, err
+	}
+	p.Scope, p.Prefix = k.Scope, k.Prefix
+	return p, nil
 }

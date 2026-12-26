@@ -456,6 +456,16 @@ func (s *Service) Upload(ctx context.Context, p Principal, in UploadInput) (api.
 		created bool
 	)
 	err = s.store.Update(ctx, func(w Writer) error {
+		p, err := s.current(ctx, w, p)
+		if err != nil {
+			return err
+		}
+		if err := p.require(api.ScopeRW); err != nil {
+			return err
+		}
+		if err := p.checkPath(path); err != nil {
+			return err
+		}
 		existing, err := s.uploadTarget(ctx, w, path, in)
 		if err != nil {
 			return err
@@ -573,6 +583,16 @@ func (s *Service) Patch(ctx context.Context, p Principal, rawPath string, patch 
 		now := s.now()
 		var result domain.Object
 		err = s.store.Update(ctx, func(w Writer) error {
+			p, err := s.current(ctx, w, p)
+			if err != nil {
+				return err
+			}
+			if err := p.require(api.ScopeRW); err != nil {
+				return err
+			}
+			if err := p.checkPath(path); err != nil {
+				return err
+			}
 			o, err := readObject(w)
 			if err != nil {
 				return err

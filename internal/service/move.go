@@ -45,6 +45,13 @@ func (s *Service) moveRequests(ctx context.Context, p Principal, requests []api.
 	}
 	var total api.MoveResponse
 	err := s.store.Update(ctx, func(w Writer) error {
+		p, err := s.current(ctx, w, p)
+		if err != nil {
+			return err
+		}
+		if err := p.require(api.ScopeRW); err != nil {
+			return err
+		}
 		for _, req := range requests {
 			result, err := s.moveOne(ctx, w, p, req)
 			if err != nil {
