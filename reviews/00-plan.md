@@ -1,12 +1,12 @@
-# Review 00 (515cfe7..ab2650a)
-Verdict: changes required
+# Review 00 (515cfe7..499eed7)
+Verdict: approved
 
 ## P00.plan-R1 [severity: medium] Custom theme scripts return 404 after upgrade
 - Where: internal/server/public.go:219–225, internal/index/index.go:164–174
 - Problem: The fix in 66c7c94 checks the asset name after custom files have replaced embedded files. With both web switches unset, an existing theme loses three previously valid URLs. This violates the default behavior requirement in 0.1 and the override contract in docs/theme.md:3–5.
 - Reproduction: In temporary exports of master (7d7880f) and ab2650a, load a theme with four files containing the bytes `custom` under assets/. Pass that theme to server.New with zero Options and GET each URL through Handler using httptest. Results appear below.
 - Suggestion: Preserve asset origin when loading the theme and apply the switch check only to embedded management modules. Cover custom files with both switches off and with sign-in only. Retain the embedded asset tests including the normalized path.
-- Status: open
+- Status: fixed (499eed7)
 
 | GET under /_vela/assets/ | master | ab2650a |
 | --- | --- | --- |
@@ -34,3 +34,10 @@ Verdict: changes required
 
 At ab2650a, go build ./..., go vet ./..., the uncached service race test, make test, make lint (zero issues), make check-neutrality, make build-auth, make test-webui twice, make test-e2e, make test-s3 and make validate-examples passed. Local Node was v26.15.1. Hosted CI was not run.
 make docker-auth passed with Docker warnings for the VELA_AUTH_DB and VELA_AUTH_SOCKET path variables.
+
+## Second review of P00.plan-R1 (499eed7)
+
+- internal/index/index.go:143–181 records the origin of each file when loading it. A custom file replaces only its matching entry. internal/server/public.go:219–225 checks the resolved name and limits the restriction to embedded files.
+- With the previous handler substituted through a Go overlay, TestCustomManagementAssets (internal/server/delivery_test.go:184) failed on all three custom names and ./upload.js in both configurations. The new and existing asset tests passed together on 499eed7.
+- An independent temporary test replaced one script at a time. For normal and ./ paths, the custom file returned 200, the expected bytes and immutable caching for its versioned URL. The two remaining embedded scripts returned 404 with both switches off. This passed on master and 499eed7 and reproduced the regression on ab2650a.
+- Fresh clone at 499eed7 passed go build ./..., go vet ./..., make test, lint, check-neutrality, build-auth, test-webui twice, test-e2e, test-s3, validate-examples and docker-auth. The same two Docker path warnings remain. No open findings.
