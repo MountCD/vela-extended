@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,13 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 	target := values.Get("path")
 	selected := values["selected"]
 	bulk := action == "bulk"
+	if action == "move" && r.Method == http.MethodPost {
+		target = ""
+		if len(selected) == 0 {
+			s.publicError(w, r, http.StatusBadRequest, "Nothing selected", "Select files or directories first.")
+			return
+		}
+	}
 	if bulk {
 		target = ""
 		action = values.Get("action")
@@ -77,13 +85,19 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 		page.Target = ""
 		page.Submit = "Create directory"
 	}
-	if target == "" || action == "move" {
+	if action == "move" {
 		page.Target = ""
+	}
+	if page.Target == "" {
 		page.Entries = selected
 	}
 	status := http.StatusOK
 	var invalidField string
-	if r.Method == http.MethodPost && (action == "rename" || action == "trash/delete" || action == "directory/new" || action == "trash/restore" || (!bulk && values.Get("apply") == "1")) {
+	submit := action == "rename" || action == "trash/delete" || action == "directory/new" || action == "trash/restore" || (!bulk && values.Get("apply") == "1")
+	if action == "move" {
+		submit = !bulk && !values.Has("browse") && values.Get("go") == "1"
+	}
+	if r.Method == http.MethodPost && submit {
 		dest, undo, err := s.applyManagement(r, *p, action, selected, directory, values)
 		if err == nil {
 			result := map[string]string{"directory/new": "", "rename": "renamed", "move": "moved", "metadata": "saved", "visibility": "saved", "directory/edit": "saved", "trash/delete": "trashed", "trash/restore": "restored"}[action]
@@ -236,11 +250,12 @@ func (s *Server) movePicker(r *http.Request, p service.Principal, page *index.Ma
 		if prefix == "" {
 			name = "/"
 		}
-		picker.Crumbs = append([]index.PickerDir{{Prefix: prefix, Name: name}}, picker.Crumbs...)
+		picker.Crumbs = append(picker.Crumbs, index.PickerDir{Prefix: prefix, Name: name})
 		if prefix == p.Prefix {
 			break
 		}
 	}
+	slices.Reverse(picker.Crumbs)
 	listing, err := s.svc.IndexFor(r.Context(), at, &p)
 	if err != nil && !errors.Is(err, service.ErrNotFound) {
 		return err
@@ -263,7 +278,11 @@ func (s *Server) movePicker(r *http.Request, p service.Principal, page *index.Ma
 func (s *Server) applyManagement(r *http.Request, p service.Principal, action string, selected []string, directory string, values url.Values) (string, string, error) {
 	ctx := r.Context()
 	name := values.Get("name")
-	dest, err := api.CleanPrefix(values.Get("directory"))
+	rawDest := values.Get("directory")
+	if action == "move" && rawDest == "" {
+		rawDest = values.Get("at")
+	}
+	dest, err := api.CleanPrefix(rawDest)
 	if err != nil {
 		if action == "move" || action == "trash/restore" {
 			return "", "", fieldError("directory", "invalid directory")
@@ -321,6 +340,15 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 	revision, _ := strconv.ParseInt(values.Get("revision"), 10, 64)
 	switch action {
 	case "move":
+		if err := s.svc.CheckDirectoryWrite(p, dest); err != nil {
+			return "", "", err
+		}
+		if _, err := s.svc.CountSelection(ctx, p, selected); err != nil {
+			return "", "", err
+		}
+		if dest == directory {
+			return "", "", fieldError("directory", "Choose another directory.")
+		}
 		moves := make([]api.MoveRequest, 0, len(selected))
 		for _, source := range selected {
 			target := dest + api.BaseName(source)
@@ -330,14 +358,8 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 			}
 			moves = append(moves, api.MoveRequest{From: source, To: target, Recursive: recursive})
 		}
-		if len(moves) == 1 {
-			_, err = s.svc.MoveWithPolicies(ctx, p, moves[0])
-		} else {
-			_, err = s.svc.MoveBatch(ctx, p, moves, service.MoveOptions{})
-		}
-		if action == "move" {
-			directory = dest
-		}
+		_, err = s.svc.MoveBatch(ctx, p, moves, service.MoveOptions{})
+		directory = dest
 	case "directory/edit":
 		if !values.Has("revision") {
 			return "", "", invalid

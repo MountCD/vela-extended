@@ -136,3 +136,51 @@ func TestWebMovePicker(t *testing.T) {
 		}
 	}
 }
+
+func TestWebMove(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.Key(t, "scoped", api.ScopeRW, "team/"))
+	admin := service.Principal{Scope: api.ScopeAdmin}
+	file := h.upload("team/a", "a")
+	child := h.upload("team/tree/b", "b")
+	h.upload("team/occupied/tree/b", "existing")
+	_, err := h.ts.Service.PatchDir(t.Context(), admin, "team/tree/", api.DirPolicyPatch{Title: api.Some("Tree")}, service.DirWriteOptions{IfNoneMatch: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var signed api.Link
+	h.admin("POST", api.RouteLinks, `{"path":"team/a"}`).json(t, &signed)
+	u, err := url.Parse(*signed.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	move := func(at, typed string, selected ...string) resp {
+		return h.postManagement(cookie, "move", url.Values{"selected": selected, "at": {at}, "directory": {typed}, "go": {"1"}})
+	}
+	for _, dest := range []string{"team/tree/", "team/tree/child/"} {
+		expectStatus(t, move(dest, "", "team/tree/"), 422)
+	}
+	same := move("team/", "", "team/a")
+	expectStatus(t, same, 422)
+	if !bytes.Contains(same.body, []byte("Choose another directory.")) {
+		t.Error("missing message")
+	}
+	expectStatus(t, move("outside/", "", "team/a"), 404)
+	expectStatus(t, move("team/", "outside", "team/a"), 404)
+	expectStatus(t, move("team/occupied/", "", "team/a", "team/tree/"), 409)
+	expectStatus(t, h.as(cookie, "GET", "/team/a"), 200)
+	expectStatus(t, move("team/", "team/new", "team/a", "team/tree/"), 303)
+	for path, old := range map[string]api.Object{"team/new/a": file, "team/new/tree/b": child} {
+		obj, err := h.ts.Service.Stat(t.Context(), admin, path)
+		if err != nil || obj.ID != old.ID || obj.Revision != old.Revision+1 {
+			t.Errorf("move %s: %+v %v", path, obj, err)
+		}
+	}
+	rule, err := h.ts.Service.ShowDir(t.Context(), admin, "team/new/tree/")
+	if err != nil || rule.Rule == nil || rule.Rule.Title != "Tree" {
+		t.Fatal("missing policy")
+	}
+	expectStatus(t, h.do("GET", u.RequestURI(), "", nil), 200)
+	expectStatus(t, move("team/", "", "team/new/a"), 303)
+	expectStatus(t, h.as(cookie, "GET", "/team/a"), 200)
+}

@@ -59,7 +59,7 @@ func (s *Server) managementSession(r *http.Request, p *service.Principal) *index
 		view.Select = r.URL.Query().Get("select") == "1"
 		view.All = view.Select && r.URL.Query().Get("all") == "1"
 		switch r.URL.Query().Get("result") {
-		case "uploaded":
+		case "uploaded", "moved":
 			count := r.URL.Query().Get("n")
 			if strings.Trim(count, "0123456789") != "" {
 				break
@@ -70,7 +70,15 @@ func (s *Server) managementSession(r *http.Request, p *service.Principal) *index
 				if n == 1 {
 					suffix = " file."
 				}
-				view.Notice = "Uploaded " + strconv.Itoa(n) + suffix
+				if r.URL.Query().Get("result") == "moved" {
+					suffix = " entries."
+					if n == 1 {
+						suffix = " entry."
+					}
+					view.Notice = "Moved " + strconv.Itoa(n) + suffix
+				} else {
+					view.Notice = "Uploaded " + strconv.Itoa(n) + suffix
+				}
 			}
 		case "renamed":
 			view.Notice = "Renamed."
