@@ -41,8 +41,14 @@ export const test = base.extend({
     const url = 'http://' + listen;
     const directory = await mkdtemp(join(tmpdir(), 'vela-webui-'));
     const log = join(directory, 'server.log');
+    const inherited = Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !name.startsWith('VELA_')),
+    );
     const settings = {
-      ...process.env, ...env,
+      ...inherited,
+      ...env,
+      // Keep uploads and janitor scans inside the worker's temporary directory.
+      VELA_STORAGE: 'fs',
       VELA_DATA_DIR: directory,
       VELA_LISTEN: listen,
       VELA_PUBLIC_URL: url,

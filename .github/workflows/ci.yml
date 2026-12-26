@@ -81,6 +81,10 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
       - name: Run browser tests
+        # The fixture must ignore deployment settings inherited from the runner.
+        env:
+          VELA_STORAGE: r2
+          VELA_ROOT_INDEX: "off"
         run: make test-webui
       - uses: actions/upload-artifact@v7
         if: failure()
