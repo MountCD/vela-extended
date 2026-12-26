@@ -1,7 +1,6 @@
 package server
 
 import (
-	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -61,7 +60,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 		return
 	}
 	if _, err := s.svc.ShowDir(r.Context(), *p, directory); err != nil {
-		s.manageMissing(w, r)
+		s.manageFailure(m, err)
 		return
 	}
 	if action == "directory" && values.Get("new") == "1" {
@@ -80,6 +79,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 	if target == "" {
 		page.Selected = selected
 	}
+	status := http.StatusOK
 	if r.Method == http.MethodPost && (action == "trash/delete" || action == "directory/new" || action == "trash/restore" || (!bulk && values.Get("apply") == "1")) {
 		dest, undo, err := s.applyManagement(r, *p, action, selected, directory, values)
 		if err == nil {
@@ -91,16 +91,20 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 			s.redirectResult(m, dest, result, n, undo)
 			return
 		}
-		page.Error = "The operation failed. Check the destination, permissions and current file versions."
-		if action == "trash/delete" {
-			s.publicError(w, r, http.StatusConflict, "Conflict", page.Error)
+		var handled bool
+		status, page.Error, handled = s.manageFailure(m, err)
+		if handled {
 			return
 		}
 	}
 	if err := s.managementFields(r, *p, &page, directory); err != nil {
-		s.manageMissing(w, r)
-		return
+		var handled bool
+		status, page.Error, handled = s.manageFailure(m, err)
+		if handled {
+			return
+		}
 	}
+	w.WriteHeader(status)
 	s.renderManagement(w, page)
 }
 
@@ -177,9 +181,9 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 	name := values.Get("name")
 	dest, err := api.CleanPrefix(values.Get("directory"))
 	if err != nil {
-		return "", "", err
+		return "", "", requestError(service.ErrInvalidPath, "invalid directory")
 	}
-	invalid := errors.New("invalid request")
+	invalid := requestError(service.ErrInvalidRequest, "invalid request")
 	switch action {
 	case "directory/new", "rename":
 		if name == "" || strings.Contains(name, "/") {
@@ -187,7 +191,10 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 		}
 		if action == "directory/new" {
 			next, err := api.CleanPrefix(directory + name + "/")
-			return next, "", err
+			if err != nil {
+				return "", "", requestError(service.ErrInvalidPath, "invalid directory")
+			}
+			return next, "", nil
 		}
 	case "trash/restore":
 		_, err := s.svc.RestoreGroup(ctx, p, values.Get("id"), dest)
@@ -265,7 +272,7 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 			if v := values.Get("expires_at"); v != "" {
 				expiry, err := time.Parse(time.RFC3339, v)
 				if err != nil {
-					return "", "", err
+					return "", "", requestError(service.ErrInvalidRequest, "invalid expiry")
 				}
 				patch.ExpiresAt = api.Some(expiry)
 			} else if single {

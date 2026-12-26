@@ -1,0 +1,87 @@
+package server
+
+import (
+	"bytes"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"go.xchunk.org/vela/internal/index"
+	"go.xchunk.org/vela/internal/service"
+)
+
+func TestFormError(t *testing.T) {
+	s := &Server{}
+	for _, tc := range []struct {
+		kind    error
+		details map[string]any
+		status  int
+		text    string
+		page    bool
+	}{
+		{service.ErrInvalidPath, nil, 422, "Invalid input.", false},
+		{service.ErrInvalidRequest, nil, 422, "Invalid input.", false},
+		{service.ErrAlreadyExists, map[string]any{"path": "a"}, 409, "Something already exists at a.", false},
+		{service.ErrAlreadyExists, map[string]any{"conflicts": []string{"a"}}, 409, "Something already exists at a.", false},
+		{service.ErrAlreadyExists, map[string]any{"conflicts": []string{"a", "b", "c"}}, 409, "Something already exists at a and 2 more places.", false},
+		{service.ErrPathConflict, map[string]any{"conflicting_path": "a"}, 409, "A file or directory is in the way at a.", false},
+		{service.ErrPathConflict, map[string]any{"conflicts": []string{"a", "b"}}, 409, "A file or directory is in the way at a.", false},
+		{service.ErrConflict, map[string]any{"conflicting_policies": []string{"a"}}, 409, "The destination already has directory settings. Remove them or choose another directory.", false},
+		{service.ErrConflict, nil, 409, "Invalid input.", false},
+		{service.ErrPreconditionFailed, nil, 412, "This entry changed since you opened the form. Check the current values and try again.", false},
+		{service.ErrTooLarge, map[string]any{"limit_bytes": int64(1024)}, 413, "The file is larger than the upload limit of 1.0 KiB.", false},
+		{service.ErrNotFound, nil, 404, "There is nothing at this address.", true},
+		{service.ErrForbidden, nil, 404, "There is nothing at this address.", true},
+		{service.ErrUnauthorized, nil, 401, "Your session has ended. Sign in and try again.", true},
+		{service.ErrNotText, nil, 500, "Internal error", true},
+		{nil, nil, 500, "Internal error", true},
+	} {
+		var err error = &service.Error{Kind: tc.kind, Details: tc.details, Msg: "invalid input"}
+		if tc.kind == nil {
+			err = errors.New("private failure")
+		}
+		status, text, page := s.formError(err)
+		if status != tc.status || text != tc.text || page != tc.page {
+			t.Errorf("%v: got %d %q %t, want %d %q %t", tc.kind, status, text, page, tc.status, tc.text, tc.page)
+		}
+	}
+}
+
+func TestManageFailurePage(t *testing.T) {
+	theme, err := index.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	s := New(nil, theme, slog.New(slog.NewTextHandler(&log, nil)), Options{WebAuth: true, WebWrite: true})
+	for _, tc := range []struct {
+		err    error
+		status int
+		want   string
+	}{
+		{errors.New("sensitive detail"), 500, "Internal error"},
+		{requestError(service.ErrUnauthorized, "sensitive detail"), 401, "/_vela/login"},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPost, "/_vela/metadata", nil)
+		s.withRequestContext(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ri := info(r)
+			ri.route = "manage-metadata"
+			ri.sessionChecked = true
+			ri.session = &service.Principal{}
+			s.manageFailure(&manageRequest{w: w, r: r}, tc.err)
+		})).ServeHTTP(w, r)
+		if w.Code != tc.status || strings.Contains(w.Body.String(), "sensitive detail") || !strings.Contains(w.Body.String(), tc.want) {
+			t.Fatalf("unexpected response %d %s", w.Code, w.Body)
+		}
+		if tc.status == 500 {
+			id := w.Header().Get("X-Request-ID")
+			if id == "" || !strings.Contains(log.String(), id) {
+				t.Fatal("missing request ID in internal error log")
+			}
+		}
+	}
+}

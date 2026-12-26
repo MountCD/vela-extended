@@ -78,7 +78,11 @@ func (s *Server) webUpload(m *manageRequest) {
 		_, _, err = s.svc.Upload(r.Context(), p, service.UploadInput{Path: directory + name, Body: part, ContentLength: -1, Visibility: &visibility, IfNoneMatch: true})
 		result := uploadResult{Name: name, Success: err == nil}
 		if err != nil {
-			result.Error = "Upload failed. Check the name, size and destination."
+			_, text, handled := s.manageFailure(m, err)
+			if handled {
+				return
+			}
+			result.Error = text
 		}
 		results = append(results, result)
 	}
@@ -94,7 +98,7 @@ func (s *Server) webUpload(m *manageRequest) {
 	var failures []string
 	for _, result := range results {
 		if !result.Success {
-			failures = append(failures, result.Name)
+			failures = append(failures, result.Name+": "+result.Error)
 		}
 	}
 	if len(failures) == 0 {
