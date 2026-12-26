@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -46,6 +47,24 @@ func TestManageVisibility(t *testing.T) {
 	expectStatus(t, h.do("GET", "/docs/a", "", nil), 404)
 	expectStatus(t, h.do("GET", u.RequestURI(), "", nil), 200)
 	expectStatus(t, h.submitSettings(cookie, "visibility", values), 412)
-	expectStatus(t, h.submitSettings(cookie, "visibility", url.Values{"selected": {"docs/"}, "apply": {"1"}, "visibility": {"unlisted"}}), 303)
+	snapshot := regexp.MustCompile(`name="selection_version" value="([^"]+)"`)
+	directory := url.Values{"selected": {"docs/"}, "apply": {"1"}, "visibility": {"public"}}
+	if match := snapshot.FindSubmatch(dir.body); match != nil {
+		directory.Set("selection_version", string(match[1]))
+	}
+	h.upload("docs/new", "private", api.HeaderVisibility, "private")
+	stale := h.submitSettings(cookie, "visibility", directory)
+	expectStatus(t, stale, 412)
+	expectStatus(t, h.do("GET", "/docs/new", "", nil), 404)
+	expectStatus(t, h.do("GET", "/docs/b", "", nil), 404)
+	directory.Del("selection_version")
+	expectStatus(t, h.submitSettings(cookie, "visibility", directory), 422)
+	match := snapshot.FindSubmatch(stale.body)
+	if match == nil {
+		t.Fatal("missing refreshed selection")
+	}
+	directory.Set("selection_version", string(match[1]))
+	directory.Set("visibility", "unlisted")
+	expectStatus(t, h.submitSettings(cookie, "visibility", directory), 303)
 	expectStatus(t, h.do("GET", "/docs/b", "", nil), 200)
 }

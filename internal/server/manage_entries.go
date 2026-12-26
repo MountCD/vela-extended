@@ -194,7 +194,7 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 	case "move":
 		return s.movePicker(r, p, page, directory, values)
 	case "visibility":
-		count, common, err := s.svc.SelectionVisibility(r.Context(), p, page.Entries)
+		count, common, version, err := s.svc.SelectionVisibility(r.Context(), p, page.Entries)
 		if err != nil {
 			return err
 		}
@@ -207,6 +207,7 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 			hidden("id", obj.ID)
 			hidden("revision", strconv.FormatInt(obj.Revision, 10))
 		}
+		hidden("selection_version", version)
 		for _, entry := range page.Entries {
 			if strings.HasSuffix(entry, "/") {
 				page.Info = append(page.Info, fmt.Sprintf("Changes %d files. Files added later are not affected.", count))
@@ -437,6 +438,10 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 				}
 				_, err = s.svc.PatchObject(ctx, p, selected[0], *patch, service.Precondition{ID: values.Get("id"), Revision: revision})
 				return directory, "", err
+			}
+			batch.SelectionVersion = values.Get("selection_version")
+			if batch.SelectionVersion == "" {
+				return "", "", invalid
 			}
 		} else {
 			tags := strings.FieldsFunc(values.Get("tags"), func(c rune) bool { return c == ',' })

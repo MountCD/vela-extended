@@ -12,6 +12,8 @@ import (
 type BatchPatch struct {
 	Patch               api.ObjectPatch
 	AddTags, RemoveTags []string
+	// SelectionVersion optionally binds the write to the objects shown by a form.
+	SelectionVersion string
 }
 
 // PatchBatch validates and applies a selection in one transaction. Directory
@@ -55,6 +57,9 @@ func (s *Service) PatchBatch(ctx context.Context, p Principal, paths []string, b
 		objects, _, err := selection(ctx, w, p, paths)
 		if err != nil {
 			return err
+		}
+		if batch.SelectionVersion != "" && batch.SelectionVersion != selectionVersion(objects) {
+			return newErr(ErrPreconditionFailed, nil, "selection changed")
 		}
 		now := s.now()
 		for _, o := range objects {

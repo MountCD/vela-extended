@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 
 	"go.xchunk.org/vela/api"
@@ -62,18 +64,22 @@ func selection(ctx context.Context, w Reader, p Principal, paths []string) ([]do
 
 // CountSelection counts the objects affected by a batch without changing them.
 func (s *Service) CountSelection(ctx context.Context, p Principal, paths []string) (int, error) {
-	count, _, err := s.SelectionVisibility(ctx, p, paths)
-	return count, err
+	if err := p.require(api.ScopeRW); err != nil {
+		return 0, err
+	}
+	objects, _, err := selection(ctx, s.store, p, paths)
+	return len(objects), err
 }
 
-// SelectionVisibility returns the count and common visibility, empty for mixed selections.
-func (s *Service) SelectionVisibility(ctx context.Context, p Principal, paths []string) (int, api.Visibility, error) {
+// SelectionVisibility returns the count, common visibility (empty for mixed selections),
+// and a version identifying the objects shown by the form.
+func (s *Service) SelectionVisibility(ctx context.Context, p Principal, paths []string) (int, api.Visibility, string, error) {
 	if err := p.require(api.ScopeRW); err != nil {
-		return 0, "", err
+		return 0, "", "", err
 	}
 	objects, _, err := selection(ctx, s.store, p, paths)
 	if err != nil {
-		return 0, "", err
+		return 0, "", "", err
 	}
 	common := objects[0].Visibility
 	for _, obj := range objects[1:] {
@@ -82,7 +88,18 @@ func (s *Service) SelectionVisibility(ctx context.Context, p Principal, paths []
 			break
 		}
 	}
-	return len(objects), common, nil
+	return len(objects), common, selectionVersion(objects), nil
+}
+
+// Selection resolves entries in request order and each subtree in path order.
+// Hash the IDs so a replacement at the same path also invalidates the form.
+func selectionVersion(objects []domain.Object) string {
+	hash := sha256.New()
+	for _, obj := range objects {
+		hash.Write([]byte(obj.ID))
+		hash.Write([]byte{0})
+	}
+	return hex.EncodeToString(hash.Sum(nil))
 }
 
 // TrashGroup summarizes one deletion. Path names its file or directory.
