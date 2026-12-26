@@ -32,6 +32,9 @@ func (s *Server) renderFolder(m *manageRequest, directory string) {
 	for i := len(page.Breadcrumbs) - 1; i >= 0; i-- {
 		if i < len(page.Breadcrumbs)-1 {
 			prefix = api.ParentPrefix(prefix)
+			if !api.IsWithin(prefix, m.p.Prefix) {
+				break
+			}
 			hasContent, err = s.directoryHasContent(m.r, &m.p, prefix)
 			if err != nil {
 				s.manageLookupFailure(m, err)

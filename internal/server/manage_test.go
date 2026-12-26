@@ -322,7 +322,14 @@ func TestVirtualDirectories(t *testing.T) {
 		}
 		return string(page.body)
 	}
-	checkEmpty(scoped, "empty/")
+	scopedPage := checkEmpty(scoped, "empty/")
+	for _, link := range []string{`href="/">`, `href="/" title="Parent directory"`} {
+		if !strings.Contains(scopedPage, link) {
+			t.Errorf("missing %s", link)
+		}
+	}
+	expectStatus(t, h.as(scoped, "GET", "/"), 200)
+	expectStatus(t, h.as(scoped, "GET", route), 404)
 	expectStatus(t, h.as(scoped, "GET", route+"other/"), 404)
 	h.upload("a/note", "private")
 	checkEmpty(admin, "a/note/")
