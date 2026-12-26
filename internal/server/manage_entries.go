@@ -540,7 +540,9 @@ func (s *Server) editMetadata(r *http.Request, p service.Principal, path string,
 	if values.Has("title") && values.Get("title") != obj.Title {
 		patch.Title = api.Some(values.Get("title"))
 	}
-	if values.Has("description") && values.Get("description") != obj.Description {
+	// Browsers submit textarea line breaks as CRLF, even for stored LF text.
+	lineBreaks := strings.NewReplacer("\r\n", "\n", "\r", "\n")
+	if values.Has("description") && lineBreaks.Replace(values.Get("description")) != lineBreaks.Replace(obj.Description) {
 		patch.Description = api.Some(values.Get("description"))
 	}
 	if values.Has("tags") {

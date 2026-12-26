@@ -18,11 +18,11 @@ func TestMetadataChangesOnly(t *testing.T) {
 	original := h.upload("note", "text")
 	admin := service.Principal{Scope: api.ScopeAdmin}
 	expiry := h.ts.Clock.Now().Truncate(time.Minute).Add(116 * time.Second)
-	obj, err := h.ts.Service.Patch(t.Context(), admin, "note", api.ObjectPatch{ExpiresAt: api.Some(expiry), Tags: api.Some([]string{"one"})}, original.Revision)
+	obj, err := h.ts.Service.Patch(t.Context(), admin, "note", api.ObjectPatch{Description: api.Some("first\nsecond"), ExpiresAt: api.Some(expiry), Tags: api.Some([]string{"one"})}, original.Revision)
 	if err != nil {
 		t.Fatal(err)
 	}
-	values := url.Values{"csrf": {manageToken(cookie)}, "apply": {"1"}, "path": {"note"}, "id": {obj.ID}, "revision": {fmt.Sprint(obj.Revision)}, "tags": {" ONE, one "}, "expires_at": {expiry.Format("2006-01-02T15:04")}}
+	values := url.Values{"description": {"first\r\nsecond"}, "csrf": {manageToken(cookie)}, "apply": {"1"}, "path": {"note"}, "id": {obj.ID}, "revision": {fmt.Sprint(obj.Revision)}, "tags": {" ONE, one "}, "expires_at": {expiry.Format("2006-01-02T15:04")}}
 	post := func() {
 		page := h.do("POST", "/_vela/metadata", "", strings.NewReader(values.Encode()), "Cookie", cookie, "Content-Type", "application/x-www-form-urlencoded", "Sec-Fetch-Site", "same-origin")
 		expectStatus(t, page, 303)
@@ -32,7 +32,7 @@ func TestMetadataChangesOnly(t *testing.T) {
 	values.Set("title", "Updated")
 	post()
 	stored, err := h.ts.Service.Stat(t.Context(), admin, "note")
-	if err != nil || stored.Revision != obj.Revision+1 || stored.Title != "Updated" || stored.ExpiresAt == nil || !stored.ExpiresAt.Equal(expiry) {
+	if err != nil || stored.Revision != obj.Revision+1 || stored.Description != obj.Description || stored.Title != "Updated" || stored.ExpiresAt == nil || !stored.ExpiresAt.Equal(expiry) {
 		t.Fatalf("stored %+v, %v", stored, err)
 	}
 
