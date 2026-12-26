@@ -22,3 +22,18 @@ func TestMoveBatchRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRenameOccupiedDirectory(t *testing.T) {
+	e := newEnv(t)
+	e.put("docs/one", "one", api.Private)
+	e.put("archive/other", "other", api.Private)
+	req := api.MoveRequest{From: "docs/", To: "archive/", Recursive: true}
+	_, err := e.svc.MoveBatch(e.ctx, e.admin, []api.MoveRequest{req}, service.MoveOptions{Rename: true})
+	wantErr(t, err, service.ErrConflict)
+	if _, err := e.svc.Stat(e.ctx, e.admin, "docs/one"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.MoveWithPolicies(e.ctx, e.admin, req); err != nil {
+		t.Fatal(err)
+	}
+}

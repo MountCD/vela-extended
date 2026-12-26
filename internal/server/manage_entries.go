@@ -309,7 +309,7 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 		source := selected[0]
 		recursive := strings.HasSuffix(source, "/")
 		target := next
-		opts := service.MoveOptions{}
+		opts := service.MoveOptions{Rename: true}
 		if !recursive {
 			target = strings.TrimSuffix(next, "/")
 			revision, err := strconv.ParseInt(values.Get("revision"), 10, 64)
