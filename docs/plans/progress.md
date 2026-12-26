@@ -14,7 +14,7 @@ entry below. Sessions of the final review end with `done`.
 | 01.1 Authority and pipeline | approved | 573e763–cb1e0e4 | [Review](../../reviews/01-1.md) |
 | 01.2 Page model and components | approved | d0bc68f–b86c2e7 | [Review](../../reviews/01-2.md) |
 | 01.3 Directories and upload | approved | fac15c1–d03bff4 | [Review](../../reviews/01-3.md) |
-| 01.4 Rename and move | open | | |
+| 01.4 Rename and move | review | 649b9de–6552ed7 | |
 | 01.5 Metadata, visibility, settings | open | | |
 | 01.6 Selection and trash | open | | |
 | 01.7 Browser tests and documentation | open | | |
@@ -68,6 +68,18 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 01.4 — Rename uses MoveBatch with ID and revision for files and
+  symlinks. The name check reuses directory creation's conflict messages.
+  The picker opens at the source parent. Its breadcrumbs stop at the key
+  prefix. Browsing retains the submitted paths without resolving them,
+  including the large form fixture. On submission CountSelection checks
+  the selection and MoveBatch resolves the sources again in the transaction.
+  A typed destination takes precedence over at. A browse button takes
+  precedence over go. Both the picker and the write check directory access.
+  The HTTP tests cover stale forms, 1000 selections, rollback, policies
+  and signed links. Passed make test, make lint, make check-neutrality
+  and make test-webui (four existing sign-in and selection tests).
 
 - 01.3 approved — All three findings are closed through d03bff4.
   Ancestors outside the key prefix keep ordinary links. JSON 413 returns
