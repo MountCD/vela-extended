@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"bytes"
+	"html"
 	"net/url"
 	"regexp"
 	"strings"
@@ -83,4 +84,30 @@ func TestManageScopedDirectory(t *testing.T) {
 		}
 	}
 	expectStatus(t, h.do("GET", "/docs/a", "", nil), 200)
+}
+
+func TestManageDirectoryDescription(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.AdminKey)
+	const path = "docs/"
+	expectStatus(t, h.admin("PATCH", api.DirRoute(path), `{"description":"\r\none\r\ntwo"}`), 200)
+	form := h.as(cookie, "GET", "/_vela/directory/edit?path=docs/")
+	if !regexp.MustCompile(`<textarea [^>]*name="description"[^>]*>\n\r?\none\r?\ntwo</textarea>`).MatchString(html.UnescapeString(string(form.body))) {
+		t.Fatal("missing multiline description")
+	}
+	values := url.Values{"path": {path}, "apply": {"1"}, "revision": {"1"}, "index": {"inherit"}, "noindex": {"inherit"}, "title": {"Docs"}, "description": {"\r\none\r\ntwo"}}
+	check := func(want string) {
+		t.Helper()
+		expectStatus(t, h.submitSettings(cookie, "directory/edit", values), 303)
+		var dir api.EffectiveDir
+		h.admin("GET", api.DirRoute(path), "").json(t, &dir)
+		if dir.Rule == nil || dir.Rule.Description != want {
+			t.Fatalf("description mismatch: %+v", dir.Rule)
+		}
+	}
+	check("\r\none\r\ntwo")
+	values.Set("revision", "2")
+	text := strings.Repeat("a", api.MaxDescriptionRunes-2) + "\nb"
+	values.Set("description", strings.ReplaceAll(text, "\n", "\r\n"))
+	check(text)
 }

@@ -270,6 +270,7 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 		}
 		field("title", "Title", rule.Rule.Title)
 		field("description", "Description", rule.Rule.Description)
+		page.Fields[len(page.Fields)-1].Type = "textarea"
 		field("index", "Public index", string(rule.Rule.Index), "inherit", "on", "off")
 		field("noindex", "Hide from search engines", string(rule.Rule.NoIndex), "inherit", "on", "off")
 		if page.Target == "" {
@@ -450,7 +451,14 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 		if err := validateFormText(values); err != nil {
 			return "", "", err
 		}
-		patch := api.DirPolicyPatch{Title: api.Some(values.Get("title")), Description: api.Some(values.Get("description")), Index: api.Some(api.IndexMode(values.Get("index"))), NoIndex: api.Some(api.IndexMode(values.Get("noindex"))), Hidden: api.Some(values.Has("hidden"))}
+		patch := api.DirPolicyPatch{Title: api.Some(values.Get("title")), Index: api.Some(api.IndexMode(values.Get("index"))), NoIndex: api.Some(api.IndexMode(values.Get("noindex"))), Hidden: api.Some(values.Has("hidden"))}
+		current, lookupErr := s.svc.ShowDir(ctx, p, selected[0])
+		if lookupErr != nil {
+			return "", "", lookupErr
+		}
+		if current.Rule == nil || values.Get("description") != lineBreaks.Replace(current.Rule.Description) {
+			patch.Description = api.Some(values.Get("description"))
+		}
 		_, err = s.svc.PatchDir(ctx, p, selected[0], patch, service.DirWriteOptions{IfMatch: revision, IfNoneMatch: revision == 0})
 	case "visibility", "metadata":
 		var batch service.BatchPatch
@@ -522,9 +530,15 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 	return directory, "", err
 }
 
+// Browsers submit textarea line breaks as CRLF, even for stored LF text.
+var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
 // Validate the text before submitting the patch so the form can identify
 // the input that failed the same checks used by the service.
 func validateFormText(values url.Values) error {
+	if values.Has("description") {
+		values.Set("description", lineBreaks.Replace(values.Get("description")))
+	}
 	if err := api.ValidateTitle(values.Get("title")); err != nil {
 		return fieldError("title", err.Error())
 	}
@@ -573,11 +587,6 @@ func applySubmittedFields(fields []index.Field, values url.Values) {
 const expiryLayout = "2006-01-02T15:04"
 
 func (s *Server) editMetadata(r *http.Request, p service.Principal, path string, values url.Values, tags []string, revision int64) error {
-	// Browsers submit textarea line breaks as CRLF, even for stored LF text.
-	lineBreaks := strings.NewReplacer("\r\n", "\n", "\r", "\n")
-	if values.Has("description") {
-		values.Set("description", lineBreaks.Replace(values.Get("description")))
-	}
 	if err := validateFormText(values); err != nil {
 		return err
 	}
