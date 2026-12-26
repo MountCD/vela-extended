@@ -2,7 +2,9 @@ package server
 
 import (
 	"errors"
+	"net/http"
 	"net/url"
+	"strings"
 
 	"go.xchunk.org/vela/api"
 	"go.xchunk.org/vela/internal/index"
@@ -15,7 +17,7 @@ func folderURL(directory string) string {
 
 func (s *Server) renderFolder(m *manageRequest, directory string) {
 	w, view := m.w, m.view
-	hasContent, err := s.directoryHasContent(m, directory)
+	hasContent, err := s.directoryHasContent(m.r, &m.p, directory)
 	if err != nil {
 		s.manageLookupFailure(m, err)
 		return
@@ -30,7 +32,7 @@ func (s *Server) renderFolder(m *manageRequest, directory string) {
 	for i := len(page.Breadcrumbs) - 1; i >= 0; i-- {
 		if i < len(page.Breadcrumbs)-1 {
 			prefix = api.ParentPrefix(prefix)
-			hasContent, err = s.directoryHasContent(m, prefix)
+			hasContent, err = s.directoryHasContent(m.r, &m.p, prefix)
 			if err != nil {
 				s.manageLookupFailure(m, err)
 				return
@@ -49,10 +51,28 @@ func (s *Server) renderFolder(m *manageRequest, directory string) {
 	}
 }
 
-func (s *Server) directoryHasContent(m *manageRequest, prefix string) (bool, error) {
-	listing, err := s.svc.IndexFor(m.r.Context(), prefix, &m.p)
+func (s *Server) directoryHasContent(r *http.Request, p *service.Principal, prefix string) (bool, error) {
+	listing, err := s.svc.IndexFor(r.Context(), prefix, p)
 	if errors.Is(err, service.ErrNotFound) {
 		return false, nil
 	}
 	return len(listing.Files) > 0 || len(listing.Dirs) > 0, err
+}
+
+func (s *Server) checkNewDirectory(r *http.Request, p service.Principal, prefix string) error {
+	object, err := s.svc.Stat(r.Context(), p, strings.TrimSuffix(prefix, "/"))
+	if err == nil && !object.Expired {
+		return requestError(service.ErrConflict, "A file with this name already exists.")
+	}
+	if err != nil && !errors.Is(err, service.ErrNotFound) {
+		return err
+	}
+	hasContent, err := s.directoryHasContent(r, &p, prefix)
+	if err != nil {
+		return err
+	}
+	if hasContent {
+		return requestError(service.ErrConflict, "A directory with this name already exists.")
+	}
+	return nil
 }

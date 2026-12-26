@@ -15,7 +15,7 @@
 <div class="toolbar">
 {{if .Session.Select}}<a class="button" data-select-all href="?path={{.Directory}}&amp;select=1&amp;all=1">Select all</a><a class="button" href="?path={{.Directory}}">Cancel</a>
 {{else}}{{if and .Can.Select (or .Dirs .Files)}}<a class="button" href="?path={{.Directory}}&amp;select=1">Select</a>{{end}}
-{{if .Can.NewDirectory}}<a class="button" href="/_vela/directory?new=1&amp;path={{.Directory}}">New directory</a>{{end}}
+{{if .Can.NewDirectory}}<a class="button" href="/_vela/directory/new?directory={{.Directory}}">New directory</a>{{end}}
 <a class="button button-primary" href="/_vela/upload?directory={{.Directory}}">Upload</a>{{end}}
 </div>
 <form id="bulk" method="post" action="/_vela/bulk" data-directory="{{.Directory}}" data-visibility="{{.Session.Visibility}}" data-prefix="{{.Session.Prefix}}">

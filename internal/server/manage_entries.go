@@ -64,9 +64,6 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 		s.manageLookupFailure(m, err)
 		return
 	}
-	if action == "directory" && values.Get("new") == "1" {
-		action = "directory/new"
-	}
 	if action == "directory" && r.Method != http.MethodPost {
 		s.renderFolder(m, directory)
 		return
@@ -77,6 +74,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 	page.Cancel, page.Submit = page.Path, page.Title
 	if action == "directory/new" {
 		page.Target = ""
+		page.Submit = "Create directory"
 	}
 	if target == "" {
 		page.Entries = selected
@@ -145,7 +143,7 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 	switch page.Action {
 	case "directory/new":
 		hidden("directory", directory)
-		field("name", "Directory name", "")
+		field("name", "Name", "")
 	case "upload":
 		field("directory", "Directory", directory)
 		field("visibility", "Visibility", page.Session.Visibility, "private", "unlisted", "public")
@@ -225,7 +223,7 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 			return "", "", fieldError("name", nameError)
 		}
 		if action == "directory/new" {
-			return next, "", nil
+			return next, "", s.checkNewDirectory(r, p, next)
 		}
 	case "trash/restore":
 		_, err := s.svc.RestoreGroup(ctx, p, values.Get("id"), dest)

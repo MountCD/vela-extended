@@ -339,3 +339,37 @@ func TestVirtualDirectories(t *testing.T) {
 		t.Errorf("redirect: %s", got)
 	}
 }
+
+func TestNewDirectory(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.AdminKey)
+	const route = "/_vela/directory/new"
+	h.upload("file", "private")
+	h.upload("existing/note", "private")
+	form := h.as(cookie, "GET", route+"?directory=docs/")
+	expectStatus(t, form, 200)
+	for _, text := range []string{`name="directory" value="docs/"`, `>Name</label>`, `>Create directory</button>`} {
+		if !bytes.Contains(form.body, []byte(text)) {
+			t.Errorf("missing %s", text)
+		}
+	}
+	for _, tc := range []struct {
+		directory, name, want string
+		status                int
+	}{
+		{"", "docs", "docs/", 303}, {"", "U\u0308ni\u0308code", "Ünïcode/", 303}, {"docs/", "api", "docs/api/", 303},
+		{"", "a/b", "", 422}, {"", "..", "", 422}, {"", ".", "", 422}, {"", "", "", 422}, {"", strings.Repeat("x", 256), "", 422}, {"", "api", "", 422},
+		{"", "file", "A file with this name already exists.", 409}, {"", "existing", "A directory with this name already exists.", 409},
+	} {
+		values := url.Values{"csrf": {manageToken(cookie)}, "directory": {tc.directory}, "name": {tc.name}}
+		result := h.do("POST", route, "", strings.NewReader(values.Encode()), "Cookie", cookie, "Content-Type", "application/x-www-form-urlencoded", "Sec-Fetch-Site", "same-origin")
+		expectStatus(t, result, tc.status)
+		if tc.status == 303 {
+			if got := result.header.Get("Location"); got != "/_vela/directory?path="+url.QueryEscape(tc.want) {
+				t.Errorf("redirect %q", got)
+			}
+		} else if tc.want != "" && !bytes.Contains(result.body, []byte(tc.want)) {
+			t.Errorf("missing %q", tc.want)
+		}
+	}
+}
