@@ -199,9 +199,11 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 			if err != nil {
 				return err
 			}
+			hidden("id", obj.ID)
 			hidden("revision", strconv.FormatInt(obj.Revision, 10))
 			field("title", "Title", obj.Title)
 			field("description", "Description", obj.Description)
+			page.Fields[len(page.Fields)-1].Type = "textarea"
 			if obj.Target == nil {
 				field("content_type", "Content type", obj.ContentType)
 			}
@@ -212,9 +214,10 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 		field("disposition", "Disposition", string(obj.Disposition), "", "inline", "attachment")
 		expiry := ""
 		if obj.ExpiresAt != nil {
-			expiry = obj.ExpiresAt.Format(time.RFC3339)
+			expiry = obj.ExpiresAt.UTC().Format(expiryLayout)
 		}
 		field("expires_at", "Expires (UTC)", expiry)
+		page.Fields[len(page.Fields)-1].Type = "datetime-local"
 	case "directory/edit":
 		rule, err := s.svc.ShowDir(r.Context(), p, page.Target)
 		if err != nil {
@@ -395,27 +398,15 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 				tags[i] = strings.TrimSpace(tags[i])
 			}
 			if single {
-				if revision <= 0 {
-					return "", "", invalid
-				}
-				if err := validateFormText(values); err != nil {
-					return "", "", err
-				}
-				patch.Title = api.Some(values.Get("title"))
-				patch.Description = api.Some(values.Get("description"))
-				if values.Has("content_type") {
-					patch.ContentType = api.Some(values.Get("content_type"))
-				}
+				return directory, "", s.editMetadata(r, p, selected[0], values, tags, revision)
+			}
+			switch values.Get("tag_action") {
+			case "add":
+				batch.AddTags = tags
+			case "remove":
+				batch.RemoveTags = tags
+			case "replace":
 				patch.Tags = api.Some(tags)
-			} else {
-				switch values.Get("tag_action") {
-				case "add":
-					batch.AddTags = tags
-				case "remove":
-					batch.RemoveTags = tags
-				case "replace":
-					patch.Tags = api.Some(tags)
-				}
 			}
 			if v := values.Get("disposition"); v != "" {
 				patch.Disposition = api.Some(api.Disposition(v))
@@ -426,7 +417,7 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 					return "", "", fieldError("expires_at", "invalid expiry")
 				}
 				patch.ExpiresAt = api.Some(expiry)
-			} else if single {
+			} else if values.Get("expires_action") == "clear" {
 				patch.ExpiresAt = api.Null[time.Time]()
 			}
 			if err := s.validateMetadataFields(batch); err != nil {
@@ -490,4 +481,80 @@ func applySubmittedFields(fields []index.Field, values url.Values) {
 			fields[i].Value = values.Get(field.Name)
 		}
 	}
+}
+
+const expiryLayout = "2006-01-02T15:04"
+
+func (s *Server) editMetadata(r *http.Request, p service.Principal, path string, values url.Values, tags []string, revision int64) error {
+	if err := validateFormText(values); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	obj, err := s.svc.Stat(ctx, p, path)
+	if err != nil {
+		return err
+	}
+	var patch api.ObjectPatch
+	if values.Has("title") && values.Get("title") != obj.Title {
+		patch.Title = api.Some(values.Get("title"))
+	}
+	if values.Has("description") && values.Get("description") != obj.Description {
+		patch.Description = api.Some(values.Get("description"))
+	}
+	if values.Has("tags") {
+		normalized, err := api.NormalizeTags(tags)
+		if err != nil {
+			return fieldError("tags", err.Error())
+		}
+		if !slices.Equal(normalized, obj.Tags) {
+			patch.Tags = api.Some(normalized)
+		}
+	}
+	if values.Has("content_type") {
+		value := values.Get("content_type")
+		if obj.Target != nil {
+			return fieldError("content_type", "the content type of a symlink follows its target")
+		}
+		if value == "" {
+			patch.ContentType = api.Null[string]()
+		} else if value != obj.ContentType {
+			patch.ContentType = api.Some(value)
+		}
+	}
+	if v := values.Get("disposition"); v != "" && v != string(obj.Disposition) {
+		patch.Disposition = api.Some(api.Disposition(v))
+	}
+	current := ""
+	if obj.ExpiresAt != nil {
+		current = obj.ExpiresAt.UTC().Format(expiryLayout)
+	}
+	if v := values.Get("expires_at"); values.Has("expires_at") && v != current {
+		if v == "" {
+			patch.ExpiresAt = api.Null[time.Time]()
+		} else {
+			expiry, err := time.Parse(expiryLayout, v)
+			if err != nil {
+				expiry, err = time.Parse(time.RFC3339, v)
+			}
+			if err != nil {
+				return fieldError("expires_at", "invalid expiry")
+			}
+			patch.ExpiresAt = api.Some(expiry)
+		}
+	}
+	if err := s.validateMetadataFields(service.BatchPatch{Patch: patch}); err != nil {
+		return err
+	}
+	id := values.Get("id")
+	if revision != obj.Revision || id != "" && id != obj.ID {
+		return &service.Error{Kind: service.ErrPreconditionFailed}
+	}
+	if id == "" {
+		return fieldError("id", "missing entry ID")
+	}
+	if !patch.Title.Set && !patch.Description.Set && !patch.Tags.Set && !patch.Disposition.Set && !patch.ContentType.Set && !patch.ExpiresAt.Set {
+		return nil
+	}
+	_, err = s.svc.PatchObject(ctx, p, path, patch, service.Precondition{ID: id, Revision: revision})
+	return err
 }

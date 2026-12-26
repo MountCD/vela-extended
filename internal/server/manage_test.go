@@ -244,7 +244,7 @@ func TestMetadataRetryPreservesRevision(t *testing.T) {
 
 func checkFieldError(t *testing.T, page resp, name, message string) {
 	t.Helper()
-	input := regexp.MustCompile(`<input [^>]*name="` + name + `"[^>]*>`).Find(page.body)
+	input := regexp.MustCompile(`<(input|textarea) [^>]*name="` + name + `"[^>]*>`).Find(page.body)
 	for _, attr := range []string{`autofocus`, `aria-invalid="true"`, `aria-describedby="` + name + `-message"`} {
 		if !bytes.Contains(input, []byte(attr)) {
 			t.Fatalf("missing %s on %s", attr, name)
