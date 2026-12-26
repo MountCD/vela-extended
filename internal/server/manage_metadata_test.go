@@ -73,3 +73,54 @@ func TestMetadataFormRestrictions(t *testing.T) {
 		t.Fatal("missing tags or error")
 	}
 }
+
+func TestBulkMetadata(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.AdminKey)
+	h.upload("a", "a")
+	h.upload("b", "b")
+	values := url.Values{"selected": {"a", "b"}, "apply": {"1"}}
+	post := func(status int) resp {
+		r := h.postManagement(cookie, "metadata", values)
+		expectStatus(t, r, status)
+		return r
+	}
+	if !strings.Contains(string(post(422).body), "Choose at least one change.") {
+		t.Fatal("missing neutral error")
+	}
+	values.Set("expires_action", "set")
+	values.Set("expires_at", h.ts.Clock.Now().Add(time.Hour).Format("2006-01-02T15:04"))
+	values.Set("tag_action", "add")
+	values.Set("tags", "one")
+	values.Set("disposition", "attachment")
+	post(303)
+	values.Set("expires_action", "clear")
+	values.Set("tag_action", "remove")
+	values.Set("disposition", "")
+	post(303)
+	for _, path := range values["selected"] {
+		obj, err := h.ts.Service.Stat(t.Context(), service.Principal{Scope: api.ScopeAdmin}, path)
+		if err != nil || obj.ExpiresAt != nil || len(obj.Tags) != 0 || obj.Disposition != "attachment" {
+			t.Fatalf("unexpected metadata: %+v %v", obj, err)
+		}
+	}
+	tags := make([]string, 32)
+	for i := range tags {
+		tags[i] = fmt.Sprintf("tag%d", i)
+	}
+	values.Set("tag_action", "replace")
+	values.Set("tags", strings.Join(tags, ","))
+	values.Set("selected", "b")
+	post(303)
+	values["selected"] = []string{"a", "b"}
+	values.Set("tag_action", "add")
+	values.Set("tags", "extra")
+	post(422)
+	obj, err := h.ts.Service.Stat(t.Context(), service.Principal{Scope: api.ScopeAdmin}, "a")
+	if err != nil || len(obj.Tags) != 0 {
+		t.Fatal("partial update")
+	}
+	values.Set("tag_action", "replace")
+	values.Set("tags", "")
+	post(303)
+}

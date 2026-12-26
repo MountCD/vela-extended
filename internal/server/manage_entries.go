@@ -239,10 +239,15 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 				field("content_type", "Content type", obj.ContentType)
 			}
 		} else {
+			page.Title = fmt.Sprintf("Edit metadata of %d entries", len(page.Entries))
 			field("tag_action", "Tags", "keep", "keep", "add", "remove", "replace")
 		}
 		field("tags", "Tags", strings.Join(obj.Tags, ", "))
 		field("disposition", "Disposition", string(obj.Disposition), "", "inline", "attachment")
+		if page.Target == "" {
+			page.Fields[len(page.Fields)-1].Options[0].Label = "Keep"
+			field("expires_action", "Expiry", "keep", "keep", "set", "clear")
+		}
 		expiry := ""
 		if obj.ExpiresAt != nil {
 			expiry = obj.ExpiresAt.UTC().Format(expiryLayout)
@@ -461,18 +466,28 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 				batch.RemoveTags = tags
 			case "replace":
 				patch.Tags = api.Some(tags)
+			case "", "keep":
+			default:
+				return "", "", fieldError("tag_action", "invalid tag action")
 			}
 			if v := values.Get("disposition"); v != "" {
 				patch.Disposition = api.Some(api.Disposition(v))
 			}
-			if v := values.Get("expires_at"); v != "" {
-				expiry, err := time.Parse(time.RFC3339, v)
+			switch values.Get("expires_action") {
+			case "set":
+				expiry, err := time.Parse(expiryLayout, values.Get("expires_at"))
 				if err != nil {
 					return "", "", fieldError("expires_at", "invalid expiry")
 				}
 				patch.ExpiresAt = api.Some(expiry)
-			} else if values.Get("expires_action") == "clear" {
+			case "clear":
 				patch.ExpiresAt = api.Null[time.Time]()
+			case "", "keep":
+			default:
+				return "", "", fieldError("expires_action", "invalid expiry action")
+			}
+			if patch.IsEmpty() && len(batch.AddTags)+len(batch.RemoveTags) == 0 {
+				return "", "", requestError(service.ErrInvalidRequest, "Choose at least one change.")
 			}
 			if err := s.validateMetadataFields(batch); err != nil {
 				return "", "", err
