@@ -15,7 +15,7 @@ entry below. Sessions of the final review end with `done`.
 | 01.2 Page model and components | approved | d0bc68f–b86c2e7 | [Review](../../reviews/01-2.md) |
 | 01.3 Directories and upload | approved | fac15c1–d03bff4 | [Review](../../reviews/01-3.md) |
 | 01.4 Rename and move | approved | 649b9de–af6c613 | [Review](../../reviews/01-4.md) |
-| 01.5 Metadata, visibility, settings | review | 3999032–470eec2 | |
+| 01.5 Metadata, visibility, settings | changes required | 3999032–470eec2 | [Review](../../reviews/01-5.md) |
 | 01.6 Selection and trash | open | | |
 | 01.7 Browser tests and documentation | open | | |
 | 01 plan review | open | | |
