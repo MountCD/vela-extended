@@ -18,7 +18,7 @@ entry below. Sessions of the final review end with `done`.
 | 01.5 Metadata, visibility, settings | approved | 3999032–ac5a71a | [Review](../../reviews/01-5.md) |
 | 01.6 Selection and trash | approved | 24ce03b–6d1167f, eed39c8, a33e86f | [Review](../../reviews/01-6.md) |
 | 01.7 Browser tests and documentation | approved | 97254c7–e21970f | [Review](../../reviews/01-7.md) |
-| 01 plan review | open | | |
+| 01 plan review | approved | 573e763–18b0268 | [Follow-up](#notes-for-later-stages) |
 | 02.1 Page contract | open | | |
 | 02.2 Upload queue | open | | |
 | 02.3 Dropping files and folders | open | | |
@@ -68,6 +68,14 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 01 plan review approved — Follow-up closed P01-R1 through P01-R4 in
+  12d6a29, 279c08c, 247fd69 and 05df48d. Browser regressions in 18b0268
+  cover stale visibility forms, scoped edits and directory settings retries.
+  Passed `make test` with `GOMAXPROCS=4`, `make lint`, `make check-neutrality`
+  and all 25 WebUI tests. The follow-up did not run Docker E2E, S3,
+  legacy CLI compatibility, REST response comparisons, the full race
+  scenario matrix or D1–D12 mutation checks.
 
 - 01.7 approved — Browser tests use Chromium without scripts for management flows
   and a script-enabled project for axe. The six viewport and theme combinations
