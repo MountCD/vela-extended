@@ -81,7 +81,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 	}
 	status := http.StatusOK
 	var invalidField string
-	if r.Method == http.MethodPost && (action == "trash/delete" || action == "directory/new" || action == "trash/restore" || (!bulk && values.Get("apply") == "1")) {
+	if r.Method == http.MethodPost && (action == "rename" || action == "trash/delete" || action == "directory/new" || action == "trash/restore" || (!bulk && values.Get("apply") == "1")) {
 		dest, undo, err := s.applyManagement(r, *p, action, selected, directory, values)
 		if err == nil {
 			result := map[string]string{"directory/new": "", "rename": "renamed", "move": "moved", "metadata": "saved", "visibility": "saved", "directory/edit": "saved", "trash/delete": "trashed", "trash/restore": "restored"}[action]
@@ -139,7 +139,7 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 	hidden := func(name, value string) {
 		page.Fields = append(page.Fields, index.Field{Name: name, Value: value, Type: "hidden"})
 	}
-	if page.Action != "upload" {
+	if page.Action != "upload" && page.Action != "rename" {
 		hidden("apply", "1")
 	}
 	switch page.Action {
@@ -151,6 +151,14 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 		field("visibility", "Visibility", page.Session.Visibility, "private", "unlisted", "public")
 		page.Fields = append(page.Fields, index.Field{Name: "file", Label: "Files", Type: "file", Required: true})
 	case "rename":
+		if !strings.HasSuffix(page.Target, "/") {
+			obj, err := s.svc.Stat(r.Context(), p, page.Target)
+			if err != nil {
+				return err
+			}
+			hidden("id", obj.ID)
+			hidden("revision", strconv.FormatInt(obj.Revision, 10))
+		}
 		field("name", "Name", api.BaseName(page.Target))
 	case "move":
 		field("directory", "Destination", directory)
@@ -227,6 +235,30 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 		if action == "directory/new" {
 			return next, "", s.checkNewDirectory(r, p, next)
 		}
+		if values.Get("path") == "" || len(selected) != 1 {
+			return "", "", invalid
+		}
+		source := selected[0]
+		recursive := strings.HasSuffix(source, "/")
+		target := next
+		opts := service.MoveOptions{}
+		if !recursive {
+			target = strings.TrimSuffix(next, "/")
+			revision, err := strconv.ParseInt(values.Get("revision"), 10, 64)
+			if err != nil || revision <= 0 || values.Get("id") == "" {
+				return "", "", invalid
+			}
+			opts.Expect = service.Precondition{ID: values.Get("id"), Revision: revision}
+		}
+		if source == target {
+			_, err := s.svc.CountSelection(ctx, p, selected)
+			return directory, "", err
+		}
+		if err := s.checkNewDirectory(r, p, next); err != nil {
+			return "", "", err
+		}
+		_, err = s.svc.MoveBatch(ctx, p, []api.MoveRequest{{From: source, To: target, Recursive: recursive}}, opts)
+		return directory, "", err
 	case "trash/restore":
 		_, err := s.svc.RestoreGroup(ctx, p, values.Get("id"), dest)
 		return directory, "", err
@@ -239,13 +271,10 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 	}
 	revision, _ := strconv.ParseInt(values.Get("revision"), 10, 64)
 	switch action {
-	case "move", "rename":
+	case "move":
 		moves := make([]api.MoveRequest, 0, len(selected))
 		for _, source := range selected {
 			target := dest + api.BaseName(source)
-			if action == "rename" {
-				target = directory + name
-			}
 			recursive := strings.HasSuffix(source, "/")
 			if recursive {
 				target += "/"
@@ -369,7 +398,7 @@ func (s *Server) validateMetadataFields(batch service.BatchPatch) error {
 // loaded revision would let a retry overwrite a concurrent edit.
 func applySubmittedFields(fields []index.Field, values url.Values) {
 	for i, field := range fields {
-		if field.Type == "file" || (field.Type == "hidden" && field.Name != "revision") {
+		if field.Type == "file" || (field.Type == "hidden" && field.Name != "revision" && field.Name != "id") {
 			continue
 		}
 		if values.Has(field.Name) || field.Type == "checkbox" || field.Name == "revision" {

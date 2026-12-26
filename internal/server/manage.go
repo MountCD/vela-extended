@@ -72,6 +72,8 @@ func (s *Server) managementSession(r *http.Request, p *service.Principal) *index
 				}
 				view.Notice = "Uploaded " + strconv.Itoa(n) + suffix
 			}
+		case "renamed":
+			view.Notice = "Renamed."
 		case "saved":
 			view.Notice = "Changes saved."
 		case "trashed":
