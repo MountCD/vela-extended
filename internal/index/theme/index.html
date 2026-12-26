@@ -14,7 +14,7 @@
 {{end}}{{if .Writable}}
 <script type="module" src="{{asset "drag-drop.js"}}"></script>
 <div class="toolbar">
-{{if .Session.Select}}<button class="button" form="bulk" name="action" value="all">Select all</button><a class="button" href="?path={{.Directory}}">Cancel</a>
+{{if .Session.Select}}<a class="button" data-select-all href="?path={{.Directory}}&amp;select=1&amp;all=1">Select all</a><a class="button" href="?path={{.Directory}}">Cancel</a>
 {{else}}{{if or .Dirs .Files}}<a class="button" href="?path={{.Directory}}&amp;select=1">Select</a>{{end}}
 <a class="button" href="/_vela/directory?new=1&amp;path={{.Directory}}">New directory</a>
 <a class="button button-primary" href="/_vela/upload?directory={{.Directory}}">Upload</a>{{end}}
