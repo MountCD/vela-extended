@@ -12,7 +12,7 @@ entry below. Sessions of the final review end with `done`.
 | 00.2 Browser test harness | approved | 59e09a8–5042971 | [Review](../../reviews/00-2.md) |
 | 00 plan review | approved | 515cfe7–499eed7 | [Review](../../reviews/00-plan.md) |
 | 01.1 Authority and pipeline | approved | 573e763–cb1e0e4 | [Review](../../reviews/01-1.md) |
-| 01.2 Page model and components | blocked | d0bc68f–e05c523 | |
+| 01.2 Page model and components | review | d0bc68f–1236b1f | |
 | 01.3 Directories and upload | open | | |
 | 01.4 Rename and move | open | | |
 | 01.5 Metadata, visibility, settings | open | | |
@@ -63,20 +63,19 @@ entry below. Sessions of the final review end with `done`.
 
 ## Blocked
 
-- 01.2 — [Task 1.2.1](01-file-management.md#task-121-actions-replace-writable)
-  requires removing the script element. [The browser test](../../test/webui/manage.spec.js#L12)
-  requires `draggable="true"` from that script. The stage requires a green
-  `make test-webui` and the plan forbids skipping or weakening existing tests.
-  The owner can authorize moving the drag test to 02.4.1 with its original
-  assertions, or revise the plan to keep drag support through plan 01.
-  The browser test and the three script files remain in place.
+None.
 
 ## Notes for later stages
 
 Newest first: `stage — note`.
 
-- 01.2 — All four tasks are committed. On e05c523, `make test`, `make lint`
-  and `make check-neutrality` passed. Four of five browser tests passed.
+- 01.2 — Ready for independent review. On clean commit 1236b1f, `make test`,
+  `make lint`, `make check-neutrality` and `make test-webui` passed.
+  The original drag test failed when the script was removed. The owner approved
+  moving it to 02.4.1. The original assertions are in
+  [drag.stage-2.4.1.js](../../test/webui/drag.stage-2.4.1.js). Task 02.4.1
+  restores Playwright discovery by renaming it to drag.spec.js. The four
+  active browser tests passed with scripts enabled and disabled.
   The only difference in the three anonymous fixtures is the CSS hash.
   The title still compares the display path with "/" for the root title.
   Permission checks use server-provided actions. Directory rows omit file
