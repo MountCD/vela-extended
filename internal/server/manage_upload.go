@@ -32,6 +32,7 @@ func (s *Server) webUpload(m *manageRequest) {
 	var results []uploadResult
 	fieldCount := 0
 	var directory string
+	jsonResponse := r.Header.Get("Accept") == "application/json"
 	for {
 		part, err := reader.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -83,6 +84,11 @@ func (s *Server) webUpload(m *manageRequest) {
 		_, _, err = s.svc.Upload(r.Context(), p, service.UploadInput{Path: directory + name, Body: part, ContentLength: -1, Visibility: &visibility, IfNoneMatch: true})
 		result := uploadResult{Name: name, Path: directory + name, Success: err == nil}
 		if err != nil {
+			if !jsonResponse && errors.Is(err, service.ErrPathConflict) {
+				if _, _, handled := s.manageFailure(m, err); handled {
+					return
+				}
+			}
 			result.Code, result.Error = s.uploadFailure(m, err)
 		}
 		results = append(results, result)
@@ -91,7 +97,7 @@ func (s *Server) webUpload(m *manageRequest) {
 		s.badForm(m)
 		return
 	}
-	if r.Header.Get("Accept") == "application/json" {
+	if jsonResponse {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"results": results})
 		return

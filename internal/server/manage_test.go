@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.xchunk.org/vela/api"
 	"go.xchunk.org/vela/internal/server"
 	"go.xchunk.org/vela/internal/testutil"
 )
@@ -67,26 +68,7 @@ func TestWebUploadContinuesAfterSymlink(t *testing.T) {
 			cookie := h.session(h.ts.AdminKey)
 			h.upload("target", "original")
 			h.symlink(`{"source":"target","path":"docs/link"}`)
-			var data bytes.Buffer
-			writer := multipart.NewWriter(&data)
-			for name, value := range map[string]string{"csrf": manageToken(cookie), "directory": "docs/", "visibility": "private"} {
-				if err := writer.WriteField(name, value); err != nil {
-					t.Fatal(err)
-				}
-			}
-			for _, name := range []string{"link", "next"} {
-				part, err := writer.CreateFormFile("file", name)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if _, err := part.Write([]byte("new")); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := writer.Close(); err != nil {
-				t.Fatal(err)
-			}
-			r := h.do("POST", "/_vela/upload", "", &data, "Content-Type", writer.FormDataContentType(), "Cookie", cookie, "Sec-Fetch-Site", "same-origin", "Accept", accept)
+			r := h.manageUpload(cookie, accept, "docs/", "link", "next")
 			expectStatus(t, r, 200)
 			const message = "A file with this name already exists."
 			if accept == "application/json" {
@@ -108,5 +90,54 @@ func TestWebUploadContinuesAfterSymlink(t *testing.T) {
 				t.Fatal("changed the link or skipped the next file")
 			}
 		})
+	}
+}
+
+func (h *harness) manageUpload(cookie, accept, directory string, names ...string) resp {
+	t := h.t
+	t.Helper()
+	var data bytes.Buffer
+	writer := multipart.NewWriter(&data)
+	for name, value := range map[string]string{"csrf": manageToken(cookie), "directory": directory, "visibility": "private"} {
+		if err := writer.WriteField(name, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range names {
+		part, err := writer.CreateFormFile("file", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write([]byte("new")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return h.do("POST", "/_vela/upload", "", &data, "Content-Type", writer.FormDataContentType(), "Cookie", cookie, "Sec-Fetch-Site", "same-origin", "Accept", accept)
+}
+
+func TestWebUploadHidesOutsideConflict(t *testing.T) {
+	h := managementHarness(t)
+	h.upload("docs", "private")
+	key := h.ts.Key(t, "scoped", api.ScopeRW, "docs/team/")
+	cookie := h.session(key)
+	hidden := h.manageUpload(cookie, "text/html", "docs/team/", "note")
+	missing := h.manageUpload(cookie, "text/html", "other/", "note")
+	expectStatus(t, hidden, 404)
+	expectStatus(t, missing, 404)
+	if !bytes.Equal(hidden.body, missing.body) {
+		t.Fatal("hidden ancestor differs from inaccessible destination")
+	}
+	result := h.manageUpload(cookie, "application/json", "docs/team/", "note")
+	expectStatus(t, result, 200)
+	if !bytes.Contains(result.body, []byte(`"code":"conflict"`)) || bytes.Contains(result.body, []byte(`"docs"`)) {
+		t.Fatalf("unexpected conflict: %s", result.body)
+	}
+	rest := h.do("PUT", api.ContentRoute("docs/team/note"), key, strings.NewReader("new"))
+	expectStatus(t, rest, 409)
+	if !bytes.Contains(rest.body, []byte(`"conflicting_path":"docs"`)) {
+		t.Fatalf("missing REST detail: %s", rest.body)
 	}
 }
