@@ -12,6 +12,19 @@ import (
 	"go.xchunk.org/vela/internal/units"
 )
 
+func fieldError(name, message string) error {
+	return &service.Error{Kind: service.ErrInvalidRequest, Msg: message, Details: map[string]any{"field": name}}
+}
+
+func formErrorField(err error) string {
+	var e *service.Error
+	if !errors.As(err, &e) {
+		return ""
+	}
+	name, _ := e.Details["field"].(string)
+	return name
+}
+
 // Only service errors carry messages intended for clients. Keep the mapping
 // independent of the REST error envelope and of the form being rendered.
 func (s *Server) formError(p service.Principal, err error) (status int, text string, page bool) {

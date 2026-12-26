@@ -81,6 +81,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 		page.Entries = selected
 	}
 	status := http.StatusOK
+	var invalidField string
 	if r.Method == http.MethodPost && (action == "trash/delete" || action == "directory/new" || action == "trash/restore" || (!bulk && values.Get("apply") == "1")) {
 		dest, undo, err := s.applyManagement(r, *p, action, selected, directory, values)
 		if err == nil {
@@ -97,8 +98,12 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 		if handled {
 			return
 		}
+		if status == http.StatusUnprocessableEntity {
+			invalidField = formErrorField(err)
+		}
 	}
 	if err := s.managementFields(r, *p, &page, directory, values); err != nil {
+		invalidField = ""
 		var handled bool
 		status, page.Error, handled = s.manageFailure(m, err)
 		if handled {
@@ -107,6 +112,15 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 	}
 	if r.Method == http.MethodPost && status != http.StatusPreconditionFailed {
 		applySubmittedFields(page.Fields, values)
+	}
+	if invalidField != "" {
+		for i, field := range page.Fields {
+			if field.Name == invalidField && field.Type != "hidden" {
+				page.Fields[i].Error = page.Error
+				page.Error = ""
+				break
+			}
+		}
 	}
 	w.WriteHeader(status)
 	s.renderManagement(w, page)
@@ -193,19 +207,23 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 	name := values.Get("name")
 	dest, err := api.CleanPrefix(values.Get("directory"))
 	if err != nil {
+		if action == "move" || action == "trash/restore" {
+			return "", "", fieldError("directory", "invalid directory")
+		}
 		return "", "", requestError(service.ErrInvalidPath, "invalid directory")
 	}
 	invalid := requestError(service.ErrInvalidRequest, "invalid request")
 	switch action {
 	case "directory/new", "rename":
+		const nameError = "Use a name without slashes, control characters or a leading reserved word."
 		if name == "" || strings.Contains(name, "/") {
-			return "", "", invalid
+			return "", "", fieldError("name", nameError)
+		}
+		next, err := api.CleanPrefix(directory + name + "/")
+		if err != nil {
+			return "", "", fieldError("name", nameError)
 		}
 		if action == "directory/new" {
-			next, err := api.CleanPrefix(directory + name + "/")
-			if err != nil {
-				return "", "", requestError(service.ErrInvalidPath, "invalid directory")
-			}
 			return next, "", nil
 		}
 	case "trash/restore":
@@ -284,7 +302,7 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 			if v := values.Get("expires_at"); v != "" {
 				expiry, err := time.Parse(time.RFC3339, v)
 				if err != nil {
-					return "", "", requestError(service.ErrInvalidRequest, "invalid expiry")
+					return "", "", fieldError("expires_at", "invalid expiry")
 				}
 				patch.ExpiresAt = api.Some(expiry)
 			} else if single {

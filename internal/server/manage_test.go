@@ -34,6 +34,7 @@ func TestWebManagement(t *testing.T) {
 	if !bytes.Contains(invalid.body, []byte(`value="../bad"`)) {
 		t.Fatal("lost submitted directory name")
 	}
+	checkFieldError(t, invalid, "name", "Use a name without slashes, control characters or a leading reserved word.")
 	folder := post("directory/new", url.Values{"name": {"docs"}, "csrf": {token}})
 	expectStatus(t, folder, 303)
 	expectStatus(t, h.as(cookie, "GET", folder.header.Get("Location")), 200)
@@ -227,6 +228,7 @@ func TestMetadataRetryPreservesRevision(t *testing.T) {
 	if !bytes.Contains(invalid.body, []byte(`value="Draft"`)) {
 		t.Fatal("missing draft")
 	}
+	checkFieldError(t, invalid, "expires_at", "Invalid expiry.")
 	values.Set("revision", readRevision(invalid))
 	values.Set("expires_at", "")
 	stale := post()
@@ -237,5 +239,18 @@ func TestMetadataRetryPreservesRevision(t *testing.T) {
 	stored, err := h.ts.Service.Stat(t.Context(), admin, "note")
 	if err != nil || stored.Title != updated.Title || stored.Revision != updated.Revision {
 		t.Fatalf("concurrent edit was lost: %+v, %v", stored, err)
+	}
+}
+
+func checkFieldError(t *testing.T, page resp, name, message string) {
+	t.Helper()
+	input := regexp.MustCompile(`<input [^>]*name="` + name + `"[^>]*>`).Find(page.body)
+	for _, attr := range []string{`autofocus`, `aria-invalid="true"`, `aria-describedby="` + name + `-message"`} {
+		if !bytes.Contains(input, []byte(attr)) {
+			t.Fatalf("missing %s on %s", attr, name)
+		}
+	}
+	if !bytes.Contains(page.body, []byte(`id="`+name+`-message">`+message+`</small>`)) || bytes.Contains(page.body, []byte(`role="alert"`)) {
+		t.Fatalf("expected a field error for %s", name)
 	}
 }
