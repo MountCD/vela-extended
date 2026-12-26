@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 
 	"go.xchunk.org/vela/api"
@@ -20,6 +21,16 @@ type uploadResult struct {
 	Error   string `json:"error"`
 }
 
+func uploadJSON(r *http.Request) bool {
+	return r.URL.Path == "/_vela/upload" && r.Header.Get("Accept") == "application/json"
+}
+
+func uploadJSONError(w http.ResponseWriter, status int, code, message string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": code, "message": message}})
+}
+
 func (s *Server) webUpload(m *manageRequest) {
 	w, r, p, view := m.w, m.r, m.p, m.view
 	reader, err := r.MultipartReader()
@@ -32,52 +43,73 @@ func (s *Server) webUpload(m *manageRequest) {
 	var results []uploadResult
 	fieldCount := 0
 	var directory string
-	jsonResponse := r.Header.Get("Accept") == "application/json"
+	jsonResponse := uploadJSON(r)
+	status := http.StatusOK
+	var visibility api.Visibility
 	for {
 		part, err := reader.NextPart()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
+			if len(results) > 0 && results[len(results)-1].Code == "interrupted" {
+				break
+			}
 			s.badForm(m)
 			return
 		}
 		if part.FormName() != "file" {
 			fieldCount++
-			if fieldCount > 8 {
+			if fieldCount > 8 || len(results) > 0 {
 				s.badForm(m)
 				return
 			}
 			data, err := io.ReadAll(io.LimitReader(part, 8193))
-			if err != nil || len(data) > 8192 || len(results) > 0 {
+			if err != nil || len(data) > 8192 {
 				s.badForm(m)
 				return
 			}
 			fields.Set(part.FormName(), string(data))
 			continue
 		}
-		if !s.validWebPost(r, fields.Get("csrf")) {
-			s.manageForbidden(m)
-			return
-		}
-		directory, err = api.CleanPrefix(fields.Get("directory"))
-		if err != nil {
-			s.manageMissing(w, r)
-			return
-		}
 		if len(results) == 0 {
-			if err := s.svc.CheckDirectoryWrite(p, directory); err != nil {
-				s.manageLookupFailure(m, err)
+			if !s.validWebPost(r, fields.Get("csrf")) {
+				s.manageForbidden(m)
+				return
+			}
+			directory, err = api.CleanPrefix(fields.Get("directory"))
+			if err != nil {
+				if jsonResponse {
+					s.badForm(m)
+				} else {
+					s.manageMissing(w, r)
+				}
+				return
+			}
+			if err = s.svc.CheckDirectoryWrite(p, directory); err != nil {
+				if jsonResponse {
+					s.badForm(m)
+				} else {
+					s.manageLookupFailure(m, err)
+				}
+				return
+			}
+			visibility, err = api.ParseVisibility(fields.Get("visibility"))
+			if err != nil {
+				s.badForm(m)
 				return
 			}
 		}
-		visibility, err := api.ParseVisibility(fields.Get("visibility"))
-		if err != nil {
+		name := part.FileName()
+		if len(results) >= 1000 {
 			s.badForm(m)
 			return
 		}
-		name := part.FileName()
-		if name == "" || len(results) >= 1000 {
+		if name == "" {
+			if len(results) == 0 {
+				s.emptyUpload(m)
+				return
+			}
 			s.badForm(m)
 			return
 		}
@@ -94,9 +126,22 @@ func (s *Server) webUpload(m *manageRequest) {
 			result.Path = object.Path
 		}
 		results = append(results, result)
+		if errors.Is(err, service.ErrTooLarge) {
+			w.Header().Set("Connection", "close")
+			status = http.StatusRequestEntityTooLarge
+			if jsonResponse {
+				uploadJSONError(w, status, result.Code, result.Error)
+				return
+			}
+			break
+		}
 	}
 	if len(results) == 0 {
-		s.badForm(m)
+		if !s.validWebPost(r, fields.Get("csrf")) {
+			s.manageForbidden(m)
+			return
+		}
+		s.emptyUpload(m)
 		return
 	}
 	if jsonResponse {
@@ -123,10 +168,19 @@ func (s *Server) webUpload(m *manageRequest) {
 	page.Submit, page.Cancel = page.Title, page.Path
 	_ = s.managementFields(r, p, &page, directory, fields)
 	applySubmittedFields(page.Fields, fields)
+	w.WriteHeader(status)
 	s.renderManagement(w, page)
 }
 
-// A rejected file must not prevent the remaining parts from being processed.
+func (s *Server) emptyUpload(m *manageRequest) {
+	const message = "Select at least one file."
+	if uploadJSON(m.r) {
+		uploadJSONError(m.w, http.StatusBadRequest, "bad_form", message)
+		return
+	}
+	s.publicError(m.w, m.r, http.StatusBadRequest, "Bad request", message)
+}
+
 func (s *Server) uploadFailure(m *manageRequest, err error) (string, string) {
 	switch {
 	case errors.Is(err, service.ErrAlreadyExists), errors.Is(err, service.ErrIsSymlink):

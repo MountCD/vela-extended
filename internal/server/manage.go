@@ -59,6 +59,15 @@ func (s *Server) managementSession(r *http.Request, p *service.Principal) *index
 		view.Select = r.URL.Query().Get("select") == "1"
 		view.All = view.Select && r.URL.Query().Get("all") == "1"
 		switch r.URL.Query().Get("result") {
+		case "uploaded":
+			n, err := strconv.Atoi(r.URL.Query().Get("n"))
+			if err == nil && n > 0 && n <= 1000000 {
+				suffix := " files."
+				if n == 1 {
+					suffix = " file."
+				}
+				view.Notice = "Uploaded " + strconv.Itoa(n) + suffix
+			}
 		case "saved":
 			view.Notice = "Changes saved."
 		case "trashed":
@@ -79,6 +88,10 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request, name string, a m
 	p := s.session(r)
 	view := s.managementSession(r, p)
 	if view == nil || !view.Write {
+		if uploadJSON(r) {
+			uploadJSONError(w, http.StatusUnauthorized, "signed_out", "Your session has ended. Sign in and try again.")
+			return
+		}
 		s.manageMissing(w, r)
 		return
 	}
@@ -97,6 +110,10 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request, name string, a m
 			allow = "POST"
 		}
 		w.Header().Set("Allow", allow)
+		if uploadJSON(r) {
+			uploadJSONError(w, http.StatusMethodNotAllowed, "bad_form", "Method not allowed.")
+			return
+		}
 		s.publicError(w, r, http.StatusMethodNotAllowed, "Method not allowed", "")
 		return
 	}
@@ -139,9 +156,17 @@ func (s *Server) manageMissing(w http.ResponseWriter, r *http.Request) {
 	s.publicError(w, r, http.StatusNotFound, "Not found", "There is nothing at this address.")
 }
 func (s *Server) manageForbidden(m *manageRequest) {
+	if uploadJSON(m.r) {
+		uploadJSONError(m.w, http.StatusForbidden, "bad_form", "Submit this form from Vela's own pages.")
+		return
+	}
 	s.publicError(m.w, m.r, http.StatusForbidden, "Forbidden", "Submit this form from Vela's own pages.")
 }
 func (s *Server) badForm(m *manageRequest) {
+	if uploadJSON(m.r) {
+		uploadJSONError(m.w, http.StatusBadRequest, "bad_form", "The form could not be read.")
+		return
+	}
 	s.publicError(m.w, m.r, http.StatusBadRequest, "Bad request", "The form could not be read.")
 }
 

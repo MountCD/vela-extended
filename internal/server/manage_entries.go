@@ -139,13 +139,15 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 	hidden := func(name, value string) {
 		page.Fields = append(page.Fields, index.Field{Name: name, Value: value, Type: "hidden"})
 	}
-	hidden("apply", "1")
+	if page.Action != "upload" {
+		hidden("apply", "1")
+	}
 	switch page.Action {
 	case "directory/new":
 		hidden("directory", directory)
 		field("name", "Name", "")
 	case "upload":
-		field("directory", "Directory", directory)
+		hidden("directory", directory)
 		field("visibility", "Visibility", page.Session.Visibility, "private", "unlisted", "public")
 		page.Fields = append(page.Fields, index.Field{Name: "file", Label: "Files", Type: "file", Required: true})
 	case "rename":
