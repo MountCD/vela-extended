@@ -5,6 +5,9 @@
   color-scheme: light dark;
   --bg: #f6f6f3;
   --surface: #ffffff;
+  --danger: #c92a2a;
+  --warning: #a34a00;
+  --success: #237032;
   --text: #1c1c1f;
   --muted: #6c6c72;
   --border: #e3e3de;
@@ -31,6 +34,9 @@
   :root {
     --bg: #111214;
     --surface: #18191c;
+    --danger: #ff8787;
+    --warning: #ffc145;
+    --success: #69db7c;
     --text: #e7e7ea;
     --muted: #9b9ba3;
     --border: #2a2b30;
@@ -226,7 +232,7 @@ footer.site a:hover, .signout button:hover { color: var(--text); text-decoration
   flex: 1 1 220px;
   min-width: 0;
   padding: 8px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 10px;
   background: var(--surface);
   color: var(--text);
@@ -273,6 +279,23 @@ footer.site a:hover, .signout button:hover { color: var(--text); text-decoration
   border-radius: 14px;
 }
 .notice { padding: 12px; }
+.notice-error, .form [aria-invalid] { color: var(--danger); }
+.notice-success { color: var(--success); }
+.notice .icon { width: 16px; height: 16px; }
+.button-danger { color: var(--danger); border-color: var(--danger); }
+.button-text { background: none; border: 0; padding: 0; font-weight: 400; }
+.button-text:hover { text-decoration: underline; }
+.form small { font-size: 13px; }
+.form fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
+.form fieldset label { display: flex; align-items: center; }
+.form input:is([type="radio"], [type="checkbox"]) { width: 24px; height: 24px; accent-color: var(--accent); }
+.toolbar a, .button, .menu a, .menu button, .signout button, footer.site a, .crumbs a {
+  min-height: 24px;
+  min-width: 24px;
+  display: inline-flex;
+  align-items: center;
+}
+
 .button, .form input, .form select, .form textarea {
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -345,7 +368,9 @@ h1 { font-size: 22px; overflow-wrap: anywhere; }
   .table td:not(:first-child) { border-top: 0; }
 }
 @media (pointer: coarse) {
-  .menu summary, .managed input { width: 40px; height: 40px; }
+  .menu summary, .managed input, .form input:is([type="radio"], [type="checkbox"]) { width: 40px; height: 40px; }
+  .toolbar a, .button, .menu a, .menu button, .signout button, footer.site a, .crumbs a,
+  .login input, .login button, .form input, .form select, .form textarea { min-height: 40px; }
 }
 
 .drop-target, .crumbs a.drop-target { background: var(--accent-soft); color: var(--text); outline: 2px solid var(--accent); }

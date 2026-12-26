@@ -3,7 +3,7 @@
 {{define "content"}}
 {{if .Session}}{{if .Session.Write}}
 <nav class="toolbar" aria-label="Sections"><a href="/_vela/directory?path={{.Session.Prefix}}" aria-current="page">Files</a><a href="/_vela/trash">Trash</a></nav>
-{{if .Session.Notice}}<div class="notice" role="status">{{.Session.Notice}}{{if .Session.Undo}}<form method="post" action="/_vela/trash/restore"><input type="hidden" name="csrf" value="{{.Session.CSRF}}"><input type="hidden" name="id" value="{{.Session.Undo}}"><button class="button">Undo</button></form>{{end}}</div>{{end}}
+{{if .Session.Notice}}<div class="notice notice-success" role="status">{{icon "success"}}{{.Session.Notice}}{{if .Session.Undo}}<form method="post" action="/_vela/trash/restore"><input type="hidden" name="csrf" value="{{.Session.CSRF}}"><input type="hidden" name="id" value="{{.Session.Undo}}"><button class="button">Undo</button></form>{{end}}</div>{{end}}
 {{end}}{{end}}<nav class="crumbs" aria-label="Breadcrumbs">
   {{- range $i, $c := .Breadcrumbs}}
   {{- if $i}}<span class="sep" aria-hidden="true">/</span>{{end}}
