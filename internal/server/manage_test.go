@@ -307,3 +307,35 @@ func TestMetadataFieldErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestVirtualDirectories(t *testing.T) {
+	h := managementHarness(t)
+	admin := h.session(h.ts.AdminKey)
+	scoped := h.session(h.ts.Key(t, "empty", api.ScopeRW, "empty/"))
+	const route = "/_vela/directory?path="
+	checkEmpty := func(cookie, path string) string {
+		t.Helper()
+		page := h.as(cookie, "GET", route+path)
+		expectStatus(t, page, 200)
+		if !bytes.Contains(page.body, []byte("This directory is empty. It is kept once it holds a file.")) {
+			t.Fatal("missing empty directory message")
+		}
+		return string(page.body)
+	}
+	checkEmpty(scoped, "empty/")
+	expectStatus(t, h.as(scoped, "GET", route+"other/"), 404)
+	h.upload("a/note", "private")
+	checkEmpty(admin, "a/note/")
+	page := checkEmpty(admin, "a/b/c/")
+	for _, link := range []string{`href="/a/">a</a>`, `href="/_vela/directory?path=a%2Fb%2F">b</a>`, `href="/_vela/directory?path=a%2Fb%2F" title="Parent directory"`, `href="/_vela/directory?path=a%2Fb%2Fc%2F">c</a>`} {
+		if !strings.Contains(page, link) {
+			t.Errorf("missing %s", link)
+		}
+	}
+	h.upload("a/b/c/file", "private")
+	redirect := h.as(admin, "GET", route+"a/b/c/&result=trashed&undo=abc&extra=ignored&select=1&all=1&n=2")
+	expectStatus(t, redirect, 303)
+	if got := redirect.header.Get("Location"); got != "/a/b/c/?all=1&n=2&result=trashed&select=1&undo=abc" {
+		t.Errorf("redirect: %s", got)
+	}
+}
