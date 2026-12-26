@@ -82,6 +82,10 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 	if len(selected) > 0 && target == "" {
 		directory = api.ParentPrefix(selected[0])
 	}
+	// The parent of a scoped key's own directory is outside its authority.
+	if (action == "directory/edit" || action == "visibility") && len(selected) == 1 && selected[0] == p.Prefix {
+		directory = p.Prefix
+	}
 	directory, err := api.CleanPrefix(directory)
 	if err != nil {
 		s.manageMissing(w, r)

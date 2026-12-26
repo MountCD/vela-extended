@@ -3,6 +3,8 @@ package server_test
 import (
 	"bytes"
 	"net/url"
+	"regexp"
+	"strings"
 	"testing"
 
 	"go.xchunk.org/vela/api"
@@ -47,4 +49,38 @@ func TestManageDirectorySettings(t *testing.T) {
 	values.Set("path", "")
 	values.Set("revision", "0")
 	expectStatus(t, post(), 303)
+}
+
+func TestManageScopedDirectory(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.Key(t, "scoped", api.ScopeRW, "docs/"))
+	h.upload("docs/a", "a", api.HeaderVisibility, "private")
+	for _, action := range []string{"directory/edit", "visibility"} {
+		route := "/_vela/" + action + "?path="
+		expectStatus(t, h.as(cookie, "GET", route+"other/"), 404)
+		form := h.as(cookie, "GET", route+"docs/")
+		expectStatus(t, form, 200)
+		values := url.Values{"apply": {"1"}}
+		if action == "directory/edit" {
+			values.Set("path", "docs/")
+			values.Set("revision", "0")
+			values.Set("index", "inherit")
+			values.Set("noindex", "inherit")
+			values.Set("title", "Scoped")
+		} else {
+			values.Set("selected", "docs/")
+			values.Set("visibility", "public")
+			version := regexp.MustCompile(`name="selection_version" value="([^"]+)"`).FindSubmatch(form.body)
+			if version == nil {
+				t.Fatal("missing selection version")
+			}
+			values.Set("selection_version", string(version[1]))
+		}
+		result := h.submitSettings(cookie, action, values)
+		expectStatus(t, result, 303)
+		if !strings.HasPrefix(result.header.Get("Location"), "/_vela/directory?path=docs%2F") {
+			t.Fatalf("redirect outside scope: %s", result.header.Get("Location"))
+		}
+	}
+	expectStatus(t, h.do("GET", "/docs/a", "", nil), 200)
 }
