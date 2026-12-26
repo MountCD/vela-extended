@@ -13,7 +13,7 @@ entry below. Sessions of the final review end with `done`.
 | 00 plan review | approved | 515cfe7–499eed7 | [Review](../../reviews/00-plan.md) |
 | 01.1 Authority and pipeline | approved | 573e763–cb1e0e4 | [Review](../../reviews/01-1.md) |
 | 01.2 Page model and components | approved | d0bc68f–b86c2e7 | [Review](../../reviews/01-2.md) |
-| 01.3 Directories and upload | review | fac15c1–f0303f4 | |
+| 01.3 Directories and upload | approved | fac15c1–d03bff4 | [Review](../../reviews/01-3.md) |
 | 01.4 Rename and move | open | | |
 | 01.5 Metadata, visibility, settings | open | | |
 | 01.6 Selection and trash | open | | |
@@ -69,7 +69,12 @@ None.
 
 Newest first: `stage — note`.
 
-- 01.3 — Ready for review. On f0303f4, make test, make lint, make
+- 01.3 approved — All three findings are closed through d03bff4.
+  Ancestors outside the key prefix keep ordinary links. JSON 413 returns
+  the error and all processed results. Upload counts require decimal digits.
+  All stage checks passed and the reviewer reran the targeted race tests.
+
+- 01.3 — Initial review. On f0303f4, make test, make lint, make
   check-neutrality, make test-webui, make test-e2e, make validate-examples
   and make test-s3 passed. The nginx upload test reproduced a 413 before
   the proxy fix. It now checks a 5 MiB private upload, delivery, headers
