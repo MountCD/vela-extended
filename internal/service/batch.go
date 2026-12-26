@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"strconv"
 	"strings"
 
 	"go.xchunk.org/vela/api"
@@ -98,11 +99,13 @@ func (s *Service) SelectionVisibility(ctx context.Context, p Principal, paths []
 }
 
 // Selection resolves entries in request order and each subtree in path order.
-// Hash the IDs so a replacement at the same path also invalidates the form.
+// Bind the form to each identity and revision, including in-place overwrites.
 func selectionVersion(objects []domain.Object) string {
 	hash := sha256.New()
 	for _, obj := range objects {
 		hash.Write([]byte(obj.ID))
+		hash.Write([]byte{0})
+		hash.Write([]byte(strconv.FormatInt(obj.Revision, 10)))
 		hash.Write([]byte{0})
 	}
 	return hex.EncodeToString(hash.Sum(nil))

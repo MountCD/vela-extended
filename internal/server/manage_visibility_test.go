@@ -68,3 +68,21 @@ func TestManageVisibility(t *testing.T) {
 	expectStatus(t, h.submitSettings(cookie, "visibility", directory), 303)
 	expectStatus(t, h.do("GET", "/docs/b", "", nil), 200)
 }
+
+func TestManageVisibilityAfterOverwrite(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.AdminKey)
+	before := h.upload("docs/a", "first", api.HeaderVisibility, "private")
+	form := h.as(cookie, "GET", "/_vela/visibility?path=docs/")
+	version := regexp.MustCompile(`name="selection_version" value="([^"]+)"`).FindSubmatch(form.body)
+	if version == nil {
+		t.Fatal("missing selection version")
+	}
+	after := h.upload("docs/a", "replacement", "If-Match", `"r1"`)
+	if after.ID != before.ID || after.Revision <= before.Revision {
+		t.Fatal("expected an in-place overwrite")
+	}
+	values := url.Values{"selected": {"docs/"}, "apply": {"1"}, "visibility": {"public"}, "selection_version": {string(version[1])}}
+	expectStatus(t, h.submitSettings(cookie, "visibility", values), 412)
+	expectStatus(t, h.do("GET", "/docs/a", "", nil), 404)
+}
