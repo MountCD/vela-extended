@@ -2,13 +2,17 @@ package server_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"go.xchunk.org/vela/api"
+	"go.xchunk.org/vela/internal/index"
 	"go.xchunk.org/vela/internal/server"
 	"go.xchunk.org/vela/internal/testutil"
 )
@@ -174,6 +178,35 @@ func TestManagementAssets(t *testing.T) {
 			}
 			expectStatus(t, h.do(http.MethodGet, "/_vela/assets/style.css", "", nil), http.StatusOK)
 		})
+	}
+}
+
+func TestCustomManagementAssets(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	assets := filepath.Join(dir, "assets")
+	if err := os.Mkdir(assets, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"drag-drop.js", "selection.js", "upload.js", "other.js"}
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(assets, name), []byte("custom"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	theme, err := index.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, opts := range []server.Options{{}, {WebAuth: true}} {
+		handler := server.New(nil, theme, nil, opts).Handler()
+		for _, name := range append(names, "./upload.js") {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/_vela/assets/"+name, nil))
+			if w.Code != http.StatusOK || w.Body.String() != "custom" {
+				t.Errorf("WebAuth=%t %s: got %d %q, want 200 custom", opts.WebAuth, name, w.Code, w.Body.String())
+			}
+		}
 	}
 }
 

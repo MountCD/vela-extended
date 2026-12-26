@@ -34,8 +34,10 @@ var embedded embed.FS
 
 // Asset is a static theme file.
 type Asset struct {
-	Name    string
-	Content []byte
+	// Embedded reports whether the file came from the built-in theme.
+	Embedded bool
+	Name     string
+	Content  []byte
 	// Hash is a short content hash used as a cache-busting query parameter.
 	Hash    string
 	ModTime time.Time
@@ -139,7 +141,7 @@ func Load(dir string) (*Theme, error) {
 }
 
 func (t *Theme) loadAssets(base, custom fs.FS) error {
-	add := func(fsys fs.FS) error {
+	add := func(fsys fs.FS, embedded bool) error {
 		return fs.WalkDir(fsys, "assets", func(p string, d fs.DirEntry, err error) error {
 			if errors.Is(err, fs.ErrNotExist) && p == "assets" {
 				return fs.SkipDir
@@ -161,15 +163,21 @@ func (t *Theme) loadAssets(base, custom fs.FS) error {
 			if mod.IsZero() {
 				mod = startTime // embedded files carry no modification time
 			}
-			t.assets[name] = &Asset{Name: name, Content: b, Hash: hex.EncodeToString(sum[:])[:12], ModTime: mod}
+			t.assets[name] = &Asset{
+				Name:     name,
+				Content:  b,
+				Hash:     hex.EncodeToString(sum[:])[:12],
+				ModTime:  mod,
+				Embedded: embedded,
+			}
 			return nil
 		})
 	}
-	if err := add(base); err != nil {
+	if err := add(base, true); err != nil {
 		return fmt.Errorf("load embedded assets: %w", err)
 	}
 	if custom != nil {
-		if err := add(custom); err != nil {
+		if err := add(custom, false); err != nil {
 			return fmt.Errorf("load theme assets: %w", err)
 		}
 	}
