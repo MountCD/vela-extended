@@ -49,6 +49,9 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 			return
 		}
 	}
+	if action == "directory/edit" && values.Has("path") {
+		selected = []string{target}
+	}
 	if target != "" && action != "directory" {
 		selected = []string{target}
 	}
@@ -100,7 +103,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 	if action == "move" || action == "visibility" {
 		page.Target = ""
 	}
-	if page.Target == "" {
+	if page.Target == "" && action != "directory/edit" {
 		page.Entries = selected
 	}
 	status := http.StatusOK
@@ -252,9 +255,17 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 		}
 		field("title", "Title", rule.Rule.Title)
 		field("description", "Description", rule.Rule.Description)
-		field("index", "Index", string(rule.Rule.Index), "inherit", "on", "off")
-		field("noindex", "Search engines (noindex)", string(rule.Rule.NoIndex), "inherit", "on", "off")
-		field("hidden", "Hidden", strconv.FormatBool(rule.Rule.Hidden), "false", "true")
+		field("index", "Public index", string(rule.Rule.Index), "inherit", "on", "off")
+		field("noindex", "Hide from search engines", string(rule.Rule.NoIndex), "inherit", "on", "off")
+		if page.Target == "" {
+			hidden("path", "")
+		} else {
+			value := ""
+			if rule.Rule.Hidden {
+				value = "true"
+			}
+			page.Fields = append(page.Fields, index.Field{Name: "hidden", Label: "Hide from the parent listing", Type: "checkbox", Value: value})
+		}
 		hidden("revision", strconv.FormatInt(rule.Rule.Revision, 10))
 	case "trash":
 		return s.trashFields(r, p, page)
@@ -402,13 +413,13 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 		_, err = s.svc.MoveBatch(ctx, p, moves, service.MoveOptions{})
 		directory = dest
 	case "directory/edit":
-		if !values.Has("revision") {
+		if revision < 0 || strconv.FormatInt(revision, 10) != values.Get("revision") {
 			return "", "", invalid
 		}
 		if err := validateFormText(values); err != nil {
 			return "", "", err
 		}
-		patch := api.DirPolicyPatch{Title: api.Some(values.Get("title")), Description: api.Some(values.Get("description")), Index: api.Some(api.IndexMode(values.Get("index"))), NoIndex: api.Some(api.IndexMode(values.Get("noindex"))), Hidden: api.Some(values.Get("hidden") == "true")}
+		patch := api.DirPolicyPatch{Title: api.Some(values.Get("title")), Description: api.Some(values.Get("description")), Index: api.Some(api.IndexMode(values.Get("index"))), NoIndex: api.Some(api.IndexMode(values.Get("noindex"))), Hidden: api.Some(values.Has("hidden"))}
 		_, err = s.svc.PatchDir(ctx, p, selected[0], patch, service.DirWriteOptions{IfMatch: revision, IfNoneMatch: revision == 0})
 	case "visibility", "metadata":
 		var batch service.BatchPatch
