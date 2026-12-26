@@ -3,9 +3,9 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
-	"strings"
 
 	"go.xchunk.org/vela/api"
 	"go.xchunk.org/vela/internal/index"
@@ -14,8 +14,10 @@ import (
 
 type uploadResult struct {
 	Name    string `json:"name"`
+	Path    string `json:"path"`
+	Code    string `json:"code"`
 	Success bool   `json:"success"`
-	Error   string `json:"error,omitempty"`
+	Error   string `json:"error"`
 }
 
 func (s *Server) webUpload(m *manageRequest) {
@@ -79,13 +81,9 @@ func (s *Server) webUpload(m *manageRequest) {
 			return
 		}
 		_, _, err = s.svc.Upload(r.Context(), p, service.UploadInput{Path: directory + name, Body: part, ContentLength: -1, Visibility: &visibility, IfNoneMatch: true})
-		result := uploadResult{Name: name, Success: err == nil}
+		result := uploadResult{Name: name, Path: directory + name, Success: err == nil}
 		if err != nil {
-			_, text, handled := s.manageFailure(m, err)
-			if handled {
-				return
-			}
-			result.Error = text
+			result.Code, result.Error = s.uploadFailure(m, err)
 		}
 		results = append(results, result)
 	}
@@ -98,19 +96,44 @@ func (s *Server) webUpload(m *manageRequest) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"results": results})
 		return
 	}
-	var failures []string
+	failures := 0
 	for _, result := range results {
 		if !result.Success {
-			failures = append(failures, result.Name+": "+result.Error)
+			failures++
 		}
 	}
-	if len(failures) == 0 {
+	if failures == 0 {
 		s.redirectResult(m, directory, "uploaded", len(results), "")
 		return
 	}
-	page := index.ManagePage{Page: index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view), Action: "upload", Error: "Failed: " + strings.Join(failures, ", ")}
+	page := index.ManagePage{Page: index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view), Action: "upload", Error: fmt.Sprintf("%d of %d files were not uploaded.", failures, len(results))}
+	for _, result := range results {
+		page.Uploads = append(page.Uploads, index.UploadResult{Name: result.Name, Error: result.Error})
+	}
 	page.Title = "Upload"
 	page.Path = folderURL(directory)
 	_ = s.managementFields(r, p, &page, directory)
 	s.renderManagement(w, page)
+}
+
+// A rejected file must not prevent the remaining parts from being processed.
+func (s *Server) uploadFailure(m *manageRequest, err error) (string, string) {
+	switch {
+	case errors.Is(err, service.ErrAlreadyExists), errors.Is(err, service.ErrIsSymlink):
+		return "exists", "A file with this name already exists."
+	case errors.Is(err, service.ErrPathConflict):
+		return "conflict", "A file or directory is in the way."
+	case errors.Is(err, service.ErrInvalidPath):
+		return "invalid_name", "This name cannot be used."
+	case errors.Is(err, service.ErrTooLarge):
+		_, text, _ := s.formError(m.p, err)
+		return "too_large", text
+	case errors.Is(err, service.ErrUploadInterrupted):
+		return "interrupted", "The upload was interrupted."
+	case errors.Is(err, service.ErrForbidden), errors.Is(err, service.ErrNotFound), errors.Is(err, service.ErrUnauthorized):
+		return "forbidden", "You can no longer write here."
+	default:
+		s.log.Error("web upload failed", "request_id", info(m.r).id, "error_type", fmt.Sprintf("%T", err))
+		return "failed", "The upload failed. Try again."
+	}
 }

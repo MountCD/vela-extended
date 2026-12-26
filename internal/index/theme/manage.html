@@ -3,6 +3,13 @@
 <h1>{{.Title}}</h1>
 {{if .Error}}<p class="notice" role="alert">{{.Error}}</p>{{end}}
 {{if .Session.Notice}}<p class="notice" role="status">{{.Session.Notice}}</p>{{end}}
+{{if .Uploads}}
+<table class="table">
+<thead><tr><th scope="col">Name</th><th scope="col">Result</th></tr></thead>
+<tbody>{{range .Uploads}}
+<tr><td>{{.Name}}</td><td>{{if .Error}}{{.Error}}{{else}}Uploaded{{end}}</td></tr>
+{{end}}</tbody></table>
+{{end}}
 {{if eq .Action "trash"}}
 {{if .Groups}}
 <table class="table">

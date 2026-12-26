@@ -14,6 +14,12 @@ type ManagePage struct {
 	Selected []string
 	Fields   []Field
 	Groups   []Group
+	Uploads  []UploadResult
+}
+
+// UploadResult describes a single file in a multipart upload.
+type UploadResult struct {
+	Name, Error string
 }
 
 // Field describes a native input. Options select a drop-down list.

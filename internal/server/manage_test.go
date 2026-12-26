@@ -59,3 +59,54 @@ func TestWebManagement(t *testing.T) {
 	expectStatus(t, post("trash/restore", url.Values{"id": {loc.Query().Get("undo")}, "csrf": {token}}), 303)
 	expectStatus(t, h.as(cookie, "GET", "/docs/note.txt"), 200)
 }
+
+func TestWebUploadContinuesAfterSymlink(t *testing.T) {
+	for _, accept := range []string{"application/json", "text/html"} {
+		t.Run(accept, func(t *testing.T) {
+			h := managementHarness(t)
+			cookie := h.session(h.ts.AdminKey)
+			h.upload("target", "original")
+			h.symlink(`{"source":"target","path":"docs/link"}`)
+			var data bytes.Buffer
+			writer := multipart.NewWriter(&data)
+			for name, value := range map[string]string{"csrf": manageToken(cookie), "directory": "docs/", "visibility": "private"} {
+				if err := writer.WriteField(name, value); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, name := range []string{"link", "next"} {
+				part, err := writer.CreateFormFile("file", name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := part.Write([]byte("new")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			r := h.do("POST", "/_vela/upload", "", &data, "Content-Type", writer.FormDataContentType(), "Cookie", cookie, "Sec-Fetch-Site", "same-origin", "Accept", accept)
+			expectStatus(t, r, 200)
+			const message = "A file with this name already exists."
+			if accept == "application/json" {
+				var result struct {
+					Results []struct {
+						Path, Code, Error string
+						Success           bool
+					}
+				}
+				r.json(t, &result)
+				items := result.Results
+				if len(items) != 2 || items[0].Path != "docs/link" || items[0].Success || items[0].Code != "exists" || items[0].Error != message || !items[1].Success || items[1].Path != "docs/next" {
+					t.Fatalf("unexpected results: %s", r.body)
+				}
+			} else if !bytes.Contains(r.body, []byte(message)) || !bytes.Contains(r.body, []byte("1 of 2 files were not uploaded.")) || !bytes.Contains(r.body, []byte("next")) {
+				t.Fatalf("unexpected results: %s", r.body)
+			}
+			if string(h.as(cookie, "GET", "/docs/link").body) != "original" || string(h.as(cookie, "GET", "/docs/next").body) != "new" {
+				t.Fatal("changed the link or skipped the next file")
+			}
+		})
+	}
+}
