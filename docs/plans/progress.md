@@ -8,7 +8,7 @@ entry below. Sessions of the final review end with `done`.
 
 | Stage | Status | Commits | Review |
 | --- | --- | --- | --- |
-| 00.1 Green baseline | review | 08e257b–d432507 | |
+| 00.1 Green baseline | approved | 08e257b–d432507 | |
 | 00.2 Browser test harness | open | | |
 | 00 plan review | open | | |
 | 01.1 Authority and pipeline | open | | |
