@@ -174,6 +174,7 @@ These exist in the default theme. Extend them; do not build parallels.
 | Toolbar | `.toolbar` | Page actions that wrap on narrow screens |
 | Tables | `.table` | Records stack below 640 px |
 | Upload | `.form` | Native file input and submit button |
+| Destination picker | `.picker` | Directory rows and breadcrumbs submit the current selection |
 
 ## 5. Management components
 
@@ -202,6 +203,15 @@ is an example, not a label. Use native controls: `select`, `checkbox`, `radio`,
 `input type="date"`. Optional fields say "optional"; required ones are unmarked.
 A failed submission renders the form again with the entered values (never
 secrets) and focuses the first invalid field with `autofocus`.
+
+### Destination picker: `.picker`
+
+Use the picker to choose a directory within a form. Ordinary navigation uses
+links. The breadcrumbs wrap on narrow screens and long directory names wrap
+inside their rows. Each row is a native submit button. Tab reaches the visible
+buttons and Enter on a row browses that directory. A visually hidden first
+submit button makes Enter in the text field submit "Move here". The server
+renders each location with the same selection, without JavaScript.
 
 ### Row actions: `.menu`
 
