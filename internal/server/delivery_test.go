@@ -149,6 +149,34 @@ func TestIndexPages(t *testing.T) {
 	}
 }
 
+func TestManagementAssets(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		webAuth  bool
+		webWrite bool
+		want     int
+	}{
+		{name: "default", want: http.StatusNotFound},
+		{name: "sign-in only", webAuth: true, want: http.StatusNotFound},
+		{name: "web management", webAuth: true, webWrite: true, want: http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, testutil.WithServerOptions(func(o *server.Options) {
+				o.WebAuth = tc.webAuth
+				o.WebWrite = tc.webWrite
+			}))
+			for _, asset := range []string{"drag-drop.js", "selection.js", "upload.js", "./upload.js"} {
+				t.Run(asset, func(t *testing.T) {
+					r := h.do(http.MethodGet, "/_vela/assets/"+asset, "", nil)
+					expectStatus(t, r, tc.want)
+				})
+			}
+			expectStatus(t, h.do(http.MethodGet, "/_vela/assets/style.css", "", nil), http.StatusOK)
+		})
+	}
+}
+
 func TestRobots(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

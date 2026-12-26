@@ -42,30 +42,6 @@ func (s *Server) managementSession(r *http.Request, p *service.Principal) *index
 
 func (s *Server) manage(w http.ResponseWriter, r *http.Request, action string) {
 	p := s.session(r)
-	if p != nil && p.UserID != "" {
-		subject := r.URL.Query().Get("path")
-		if subject == "" {
-			subject = r.URL.Query().Get("directory")
-		}
-		if r.Method == http.MethodPost && action != "upload" {
-			r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
-			if !s.sameOrigin(r) || r.ParseForm() != nil {
-				http.Error(w, "Invalid form", http.StatusForbidden)
-				return
-			}
-			subject = r.PostForm.Get("path")
-			if subject == "" {
-				subject = r.PostForm.Get("directory")
-			}
-			if selected := r.PostForm["selected"]; len(selected) > 0 {
-				subject = selected[0]
-			}
-		}
-		if subject != "" {
-			scoped := p.ForPath(subject)
-			p = &scoped
-		}
-	}
 	view := s.managementSession(r, p)
 	s.htmlHeaders(w.Header(), true)
 	if view == nil || !view.Write {
@@ -97,11 +73,12 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request, action string) {
 	if action == "bulk" {
 		action = values.Get("action")
 		if action == "all" {
-			http.Redirect(w, r, folderURL(values.Get("directory"))+"&select=1&all=1", http.StatusSeeOther) // #nosec G710 -- local path with escaped query and validated segments.
+			// #nosec G710 -- local path with escaped query and validated segments.
+			http.Redirect(w, r, folderURL(values.Get("directory"))+"&select=1&all=1", http.StatusSeeOther)
 			return
 		}
 		if len(selected) == 0 || (action != "move" && action != "metadata" && action != "visibility" && action != "trash") {
-			http.Error(w, "Select files or directories first.", http.StatusBadRequest)
+			http.Error(w, "Select files or directories first.", 400)
 			return
 		}
 		if action == "trash" {
@@ -149,7 +126,8 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request, action string) {
 			if undo != "" {
 				result = "trashed"
 			}
-			http.Redirect(w, r, folderURL(dest)+"&result="+result+"&undo="+url.QueryEscape(undo), http.StatusSeeOther) // #nosec G710 -- local path with escaped query and validated segments.
+			// #nosec G710 -- local path with escaped query and validated segments.
+			http.Redirect(w, r, folderURL(dest)+"&result="+result+"&undo="+url.QueryEscape(undo), http.StatusSeeOther)
 			return
 		}
 		page.Error = "The operation failed. Check the destination, permissions and current file versions."
@@ -178,7 +156,8 @@ func (s *Server) renderFolder(w http.ResponseWriter, r *http.Request, directory 
 		if len(query) > 0 {
 			target += "?" + query.Encode()
 		}
-		http.Redirect(w, r, target, http.StatusSeeOther) // #nosec G710 -- local path with escaped query and validated segments.
+		// #nosec G710 -- local path with escaped query and validated segments.
+		http.Redirect(w, r, target, http.StatusSeeOther)
 		return
 	}
 	if err != nil && !errors.Is(err, service.ErrNotFound) {
@@ -399,7 +378,7 @@ func (s *Server) webUpload(w http.ResponseWriter, r *http.Request, p service.Pri
 	}
 	reader, err := r.MultipartReader()
 	if err != nil {
-		http.Error(w, "Invalid upload", http.StatusBadRequest)
+		http.Error(w, "Invalid upload", 400)
 		return
 	}
 	fields := url.Values{}
@@ -412,13 +391,13 @@ func (s *Server) webUpload(w http.ResponseWriter, r *http.Request, p service.Pri
 			break
 		}
 		if err != nil {
-			http.Error(w, "Incomplete upload", http.StatusBadRequest)
+			http.Error(w, "Incomplete upload", 400)
 			return
 		}
 		if part.FormName() != "file" {
 			data, err := io.ReadAll(io.LimitReader(part, 8193))
 			if err != nil || len(data) > 8192 || len(results) > 0 {
-				http.Error(w, "Invalid form", http.StatusBadRequest)
+				http.Error(w, "Invalid form", 400)
 				return
 			}
 			fields.Set(part.FormName(), string(data))
@@ -429,19 +408,18 @@ func (s *Server) webUpload(w http.ResponseWriter, r *http.Request, p service.Pri
 			return
 		}
 		directory, err = api.CleanPrefix(fields.Get("directory"))
-		p = p.ForPath(directory)
-		if err != nil || !p.Scope.Allows(api.ScopeRW) || !api.IsWithin(directory, p.Prefix) {
-			http.Error(w, "Invalid directory", http.StatusBadRequest)
+		if err != nil || !api.IsWithin(directory, p.Prefix) {
+			http.Error(w, "Invalid directory", 400)
 			return
 		}
 		visibility, err := api.ParseVisibility(fields.Get("visibility"))
 		if err != nil {
-			http.Error(w, "Invalid visibility", http.StatusBadRequest)
+			http.Error(w, "Invalid visibility", 400)
 			return
 		}
 		name := part.FileName()
 		if name == "" || len(results) >= 1000 {
-			http.Error(w, "Invalid file", http.StatusBadRequest)
+			http.Error(w, "Invalid file", 400)
 			return
 		}
 		_, _, err = s.svc.Upload(r.Context(), p, service.UploadInput{Path: directory + name, Body: part, ContentLength: -1, Visibility: &visibility, IfNoneMatch: true})
@@ -452,7 +430,7 @@ func (s *Server) webUpload(w http.ResponseWriter, r *http.Request, p service.Pri
 		results = append(results, result)
 	}
 	if len(results) == 0 {
-		http.Error(w, "Select a file.", http.StatusBadRequest)
+		http.Error(w, "Select a file.", 400)
 		return
 	}
 	if r.Header.Get("Accept") == "application/json" {
@@ -467,6 +445,7 @@ func (s *Server) webUpload(w http.ResponseWriter, r *http.Request, p service.Pri
 		}
 	}
 	if len(failures) == 0 {
+		// #nosec G710 -- local path with escaped query and validated segments.
 		http.Redirect(w, r, "/"+api.EscapePath(directory)+"?result=saved", http.StatusSeeOther)
 		return
 	}

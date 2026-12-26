@@ -58,6 +58,39 @@ jobs:
         run: make test
       - name: go build
         run: go build ./cmd/...
+      - name: build vela-auth
+        run: make build-auth
+
+  webui:
+    name: browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: test/webui/package-lock.json
+      - name: Install Chromium and system dependencies
+        working-directory: test/webui
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run browser tests
+        # The fixture must ignore deployment settings inherited from the runner.
+        env:
+          VELA_STORAGE: r2
+          VELA_ROOT_INDEX: "off"
+        run: make test-webui
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: test/webui/playwright-report/
 
   lint:
     name: golangci-lint

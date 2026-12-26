@@ -23,7 +23,7 @@ DEV_DATA ?= .dev-data
 
 export CGO_ENABLED := 0
 
-.PHONY: help build build-cli build-server install dist test test-e2e test-s3 check-neutrality validate-examples lint fmt tidy docker dev clean
+.PHONY: help build build-cli build-server install dist test test-e2e test-s3 test-webui check-neutrality validate-examples lint fmt tidy docker dev clean
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -65,6 +65,9 @@ test: ## Run all tests with the race detector
 
 test-e2e: ## Check accel delivery through a real nginx (needs Docker)
 	go test -tags e2e -count=1 -v ./test/e2e/...
+
+test-webui: build-server ## Run Chromium browser tests (needs Node.js 22)
+	cd test/webui && npm ci && npx playwright install chromium && npx playwright test
 
 test-s3: ## Run R2/S3 contracts, HTTP delivery and migration against MinIO (needs Docker)
 	./scripts/test-s3.sh
@@ -118,7 +121,3 @@ build-auth:
 
 docker-auth:
 	docker build -f Dockerfile.auth -t vela-auth:local .
-
-.PHONY: test-webui
-test-webui: build-server ## Run browser checks (needs Node.js, Playwright and Chromium)
-	node test/webui/browser.cjs

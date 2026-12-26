@@ -42,8 +42,6 @@ type Options struct {
 	WebAuth bool
 	// WebWrite enables scoped browser mutations when WebAuth is enabled.
 	WebWrite bool
-	// OIDC replaces key sign-in when configured.
-	OIDC *OIDC
 	// InsecureCookie names the session cookie vela_session and drops Secure,
 	// for development over plain HTTP only.
 	InsecureCookie bool

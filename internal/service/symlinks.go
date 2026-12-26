@@ -248,13 +248,6 @@ func (s *Service) insertSymlink(ctx context.Context, w Writer, path string, src,
 		copyMetaFrom(&o, src)
 	}
 	sm.meta.apply(&o)
-	space, err := spaceAt(ctx, w, o.Path)
-	if err != nil {
-		return "", err
-	}
-	if space.Owner != "" {
-		o.Visibility = api.Private
-	}
 	return o.ID, w.InsertObject(ctx, o)
 }
 
@@ -265,13 +258,6 @@ func (s *Service) retargetSymlink(ctx context.Context, w Writer, o, src, target 
 		copyMetaFrom(&o, src)
 	}
 	sm.meta.apply(&o)
-	space, err := spaceAt(ctx, w, o.Path)
-	if err != nil {
-		return "", err
-	}
-	if space.Owner != "" {
-		o.Visibility = api.Private
-	}
 	o.UpdatedAt = now
 	o.Revision++
 	return o.ID, w.UpdateObject(ctx, o)

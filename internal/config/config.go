@@ -60,11 +60,6 @@ type Config struct {
 	WebAuth bool
 	// WebWrite permits scoped mutations from authenticated browser sessions.
 	WebWrite bool
-	// WebAuthMode selects API-key or OIDC browser sign-in.
-	WebAuthMode    string
-	OIDCIssuer     string
-	OIDCClientID   string
-	OIDCSecretFile string
 	// WebInsecureCookie drops Secure and the __Host- prefix from the session
 	// cookie, for plain-HTTP development only.
 	WebInsecureCookie bool
@@ -145,10 +140,6 @@ var settings = []setting{
 	{"VELA_DEFAULT_VISIBILITY", "default-visibility", "unlisted", "visibility of new objects when the client sets none", parseVisibility},
 	{"VELA_ROBOTS", "robots", RobotsDeny, "robots.txt policy: deny (Disallow: /) or allow", parseRobots},
 	{"VELA_WEB_AUTH", "web-auth", "off", "read-only web sign-in with an API key: on or off", switchSetting(func(c *Config) *bool { return &c.WebAuth })},
-	{"VELA_WEB_AUTH_MODE", "web-auth-mode", "key", "browser authentication mode: key or oidc", stringSetting(func(c *Config) *string { return &c.WebAuthMode })},
-	{"VELA_OIDC_ISSUER", "oidc-issuer", "", "OIDC issuer URL", stringSetting(func(c *Config) *string { return &c.OIDCIssuer })},
-	{"VELA_OIDC_CLIENT_ID", "oidc-client-id", "", "OIDC client identifier", stringSetting(func(c *Config) *string { return &c.OIDCClientID })},
-	{"VELA_OIDC_CLIENT_SECRET_FILE", "oidc-client-secret-file", "", "OIDC client secret file", stringSetting(func(c *Config) *string { return &c.OIDCSecretFile })},
 	{"VELA_WEB_WRITE", "web-write", "off", "allow scoped web writes: on or off", switchSetting(func(c *Config) *bool { return &c.WebWrite })},
 	{"VELA_WEB_INSECURE_COOKIE", "web-insecure-cookie", "off", "send the web session cookie without Secure (plain-HTTP development only)", switchSetting(func(c *Config) *bool { return &c.WebInsecureCookie })},
 	{"VELA_WEB_SESSION_IDLE", "web-session-idle", "7d", "web session idle timeout", durationSetting(func(c *Config) *time.Duration { return &c.WebSessionIdle })},
@@ -219,11 +210,6 @@ func (c *Config) validate() error {
 	check(c.TrashRetention > 0, "VELA_TRASH_RETENTION must be positive")
 	check(c.JanitorInterval >= time.Minute, "VELA_JANITOR_INTERVAL must be at least 1m")
 	check(c.SiteTitle != "", "VELA_SITE_TITLE must not be empty")
-	check(c.WebAuthMode == "key" || c.WebAuthMode == "oidc", "VELA_WEB_AUTH_MODE must be key or oidc")
-	if c.WebAuthMode == "oidc" {
-		check(c.WebAuth && c.OIDCIssuer != "" && c.OIDCClientID != "" && c.OIDCSecretFile != "", "OIDC requires web authentication, issuer, client ID and secret file")
-		check(strings.HasPrefix(c.OIDCIssuer, "https://") || (c.WebInsecureCookie && strings.HasPrefix(c.OIDCIssuer, "http://127.0.0.1:")), "OIDC requires HTTPS or loopback development mode")
-	}
 	check(!c.WebWrite || c.WebAuth, "VELA_WEB_WRITE requires VELA_WEB_AUTH")
 	check(c.WebSessionIdle >= time.Minute, "VELA_WEB_SESSION_IDLE must be at least 1m")
 	check(c.WebSessionIdle <= c.WebSessionMax, "VELA_WEB_SESSION_IDLE (%s) must not exceed VELA_WEB_SESSION_MAX (%s)",
