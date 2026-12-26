@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"go.xchunk.org/vela/api"
-	"go.xchunk.org/vela/internal/domain"
 )
 
 // maxReportedConflicts caps details.conflicts in a failed recursive move.
@@ -165,11 +164,12 @@ func (s *Service) moveTree(ctx context.Context, w Writer, p Principal, req api.M
 		if file != "" {
 			return api.MoveResponse{}, newErr(ErrConflict, nil, "A file with this name already exists.")
 		}
-		listing, err := w.ListObjects(ctx, domain.ListQuery{Prefix: to, Recursive: true, LiveAt: now, Limit: 1})
+		// Occupancy must not depend on the state of a symlink's private target.
+		child, err := w.FirstUnder(ctx, to)
 		if err != nil {
 			return api.MoveResponse{}, err
 		}
-		if len(listing.Objects) > 0 {
+		if child != "" {
 			return api.MoveResponse{}, newErr(ErrConflict, nil, "A directory with this name already exists.")
 		}
 	}

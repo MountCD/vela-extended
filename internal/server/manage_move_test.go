@@ -193,3 +193,26 @@ func TestWebMove(t *testing.T) {
 	expectStatus(t, move("team/", "", "team/new/a"), 303)
 	expectStatus(t, h.as(cookie, "GET", "/team/a"), 200)
 }
+
+func TestWebRenamePrivateTargetConflict(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.Key(t, "scoped", api.ScopeRW, "team/"))
+	h.upload("team/docs/one", "one")
+	h.upload("private/file", "secret")
+	h.symlink(`{"source":"private/file","path":"team/archive/link"}`)
+	rename := func() resp {
+		return h.postManagement(cookie, "rename", url.Values{"path": {"team/docs/"}, "name": {"archive"}})
+	}
+	live := rename()
+	expectStatus(t, live, 409)
+	_, err := h.ts.Service.Delete(t.Context(), service.Principal{Scope: api.ScopeAdmin}, service.DeleteParams{Path: "private/file"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted := rename()
+	expectStatus(t, deleted, 409)
+	if !bytes.Equal(live.body, deleted.body) {
+		t.Fatal("conflict response revealed the state of the private target")
+	}
+	expectStatus(t, h.as(cookie, "GET", "/team/docs/one"), 200)
+}
