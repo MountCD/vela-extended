@@ -8,9 +8,9 @@ import (
 	"go.xchunk.org/vela/internal/domain"
 )
 
-// selection resolves paths in the write transaction. A trailing slash selects
+// selection resolves paths for counting or in a write transaction. A trailing slash selects
 // a subtree. Reject overlaps so each object is mutated exactly once.
-func selection(ctx context.Context, w Writer, p Principal, paths []string) ([]domain.Object, string, error) {
+func selection(ctx context.Context, w Reader, p Principal, paths []string) ([]domain.Object, string, error) {
 	if len(paths) == 0 || len(paths) > MaxListLimit {
 		return nil, "", invalidf("invalid selection size")
 	}
@@ -60,6 +60,15 @@ func selection(ctx context.Context, w Writer, p Principal, paths []string) ([]do
 	return objects, base, nil
 }
 
+// CountSelection counts the objects affected by a batch without changing them.
+func (s *Service) CountSelection(ctx context.Context, p Principal, paths []string) (int, error) {
+	if err := p.require(api.ScopeRW); err != nil {
+		return 0, err
+	}
+	objects, _, err := selection(ctx, s.store, p, paths)
+	return len(objects), err
+}
+
 // TrashGroup summarizes one deletion. Path names its file or directory.
 type TrashGroup = domain.TrashGroup
 
@@ -105,11 +114,22 @@ func (s *Service) TrashBatch(ctx context.Context, p Principal, paths []string) (
 }
 
 // ListTrashGroups lists complete groups and legacy single entries.
-func (s *Service) ListTrashGroups(ctx context.Context, p Principal) ([]TrashGroup, error) {
+func (s *Service) ListTrashGroups(ctx context.Context, p Principal, before int64, limit int) ([]TrashGroup, int64, error) {
 	if err := p.require(api.ScopeRW); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	groups, err := s.store.ListTrashGroups(ctx, p.Prefix)
+	if limit < 1 || limit > MaxListLimit {
+		return nil, 0, invalidf("invalid trash group limit")
+	}
+	groups, err := s.store.ListTrashGroups(ctx, p.Prefix, before, limit+1)
+	if err != nil {
+		return nil, 0, err
+	}
+	var next int64
+	if len(groups) > limit {
+		groups = groups[:limit]
+		next = groups[limit-1].Seq
+	}
 	for i := range groups {
 		g := &groups[i]
 		switch g.Kind {
@@ -122,7 +142,7 @@ func (s *Service) ListTrashGroups(ctx context.Context, p Principal) ([]TrashGrou
 			g.Path = g.Base + name + "/"
 		}
 	}
-	return groups, err
+	return groups, next, nil
 }
 
 // RestoreGroup restores all remaining members atomically. An empty destination

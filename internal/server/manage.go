@@ -237,7 +237,8 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 		field("hidden", "Hidden", strconv.FormatBool(rule.Rule.Hidden), "false", "true")
 		hidden("revision", strconv.FormatInt(rule.Rule.Revision, 10))
 	case "trash":
-		groups, err := s.svc.ListTrashGroups(r.Context(), p)
+		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		groups, _, err := s.svc.ListTrashGroups(r.Context(), p, before, 100)
 		if err != nil {
 			return err
 		}

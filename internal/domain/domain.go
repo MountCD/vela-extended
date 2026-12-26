@@ -125,6 +125,7 @@ func (o *Object) ExpiredAt(now time.Time) bool {
 
 // TrashGroup summarizes one deletion, including legacy single entries.
 type TrashGroup struct {
+	Seq                  int64 // Highest sequence among remaining members.
 	ID, Base, Kind, Path string
 	Count                int
 	DeletedAt            time.Time
