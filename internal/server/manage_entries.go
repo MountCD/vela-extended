@@ -21,19 +21,22 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 	w, r, p, view, values := m.w, m.r, &m.p, m.view, m.form
 	target := values.Get("path")
 	selected := values["selected"]
-	if action == "bulk" {
+	bulk := action == "bulk"
+	if bulk {
+		target = ""
 		action = values.Get("action")
-		if action == "all" {
-			// #nosec G710 -- local path with escaped query and validated segments.
-			http.Redirect(w, r, folderURL(values.Get("directory"))+"&select=1&all=1", http.StatusSeeOther)
-			return
-		}
 		if len(selected) == 0 || (action != "move" && action != "metadata" && action != "visibility" && action != "trash") {
-			http.Error(w, "Select files or directories first.", 400)
+			s.publicError(w, r, http.StatusBadRequest, "Nothing selected", "Select files or directories first.")
 			return
 		}
 		if action == "trash" {
 			action = "trash/delete"
+		}
+	}
+	if r.Method != http.MethodPost && (action == "rename" || action == "move" || action == "visibility" || action == "metadata") {
+		if _, err := s.svc.CountSelection(r.Context(), *p, []string{target}); err != nil {
+			s.manageMissing(w, r)
+			return
 		}
 	}
 	if target != "" && action != "directory" {
@@ -43,7 +46,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 	if target != "" {
 		directory = api.ParentPrefix(target)
 	}
-	if action == "directory" && r.Method == http.MethodGet {
+	if action == "directory" && r.Method != http.MethodPost {
 		directory = target
 	}
 	if action == "trash" || action == "trash/restore" {
@@ -53,42 +56,49 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 		directory = api.ParentPrefix(selected[0])
 	}
 	directory, err := api.CleanPrefix(directory)
-	if err != nil || !api.IsWithin(directory, p.Prefix) {
-		s.publicError(w, r, 404, "Not found", "")
+	if err != nil {
+		s.manageMissing(w, r)
 		return
 	}
-	if action == "directory" && r.Method == http.MethodGet && values.Get("new") != "1" {
-		s.renderFolder(w, r, directory, view)
+	if _, err := s.svc.ShowDir(r.Context(), *p, directory); err != nil {
+		s.manageMissing(w, r)
+		return
+	}
+	if action == "directory" && values.Get("new") == "1" {
+		action = "directory/new"
+	}
+	if action == "directory" && r.Method != http.MethodPost {
+		s.renderFolder(m, directory)
 		return
 	}
 	page := index.ManagePage{Page: index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view), Action: action, Target: target, ID: values.Get("id")}
 	page.Title = manageActions[action].title
 	page.Path = folderURL(directory)
-	if action == "directory" {
+	if action == "directory/new" {
 		page.Target = ""
 	}
 	if target == "" {
 		page.Selected = selected
 	}
-	if r.Method == http.MethodPost && (action == "trash/delete" || action == "directory" || action == "trash/restore" || values.Get("apply") == "1" || (action == "move" && r.Header.Get("X-Vela-CSRF") != "")) {
+	if r.Method == http.MethodPost && (action == "trash/delete" || action == "directory/new" || action == "trash/restore" || (!bulk && values.Get("apply") == "1")) {
 		dest, undo, err := s.applyManagement(r, *p, action, selected, directory, values)
 		if err == nil {
-			result := "saved"
-			if undo != "" {
-				result = "trashed"
+			result := map[string]string{"directory/new": "", "rename": "renamed", "move": "moved", "metadata": "saved", "visibility": "saved", "directory/edit": "saved", "trash/delete": "trashed", "trash/restore": "restored"}[action]
+			n := 0
+			if action == "move" {
+				n = len(selected)
 			}
-			// #nosec G710 -- local path with escaped query and validated segments.
-			http.Redirect(w, r, folderURL(dest)+"&result="+result+"&undo="+url.QueryEscape(undo), http.StatusSeeOther)
+			s.redirectResult(m, dest, result, n, undo)
 			return
 		}
 		page.Error = "The operation failed. Check the destination, permissions and current file versions."
 		if action == "trash/delete" {
-			http.Error(w, page.Error, http.StatusConflict)
+			s.publicError(w, r, http.StatusConflict, "Conflict", page.Error)
 			return
 		}
 	}
 	if err := s.managementFields(r, *p, &page, directory); err != nil {
-		s.publicError(w, r, 404, "Not found", "")
+		s.manageMissing(w, r)
 		return
 	}
 	s.renderManagement(w, page)
@@ -103,7 +113,7 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 	}
 	hidden("apply", "1")
 	switch page.Action {
-	case "directory":
+	case "directory/new":
 		hidden("directory", directory)
 		field("name", "Directory name", "")
 	case "upload":
@@ -171,11 +181,11 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 	}
 	invalid := errors.New("invalid request")
 	switch action {
-	case "directory", "rename":
+	case "directory/new", "rename":
 		if name == "" || strings.Contains(name, "/") {
 			return "", "", invalid
 		}
-		if action == "directory" {
+		if action == "directory/new" {
 			next, err := api.CleanPrefix(directory + name + "/")
 			return next, "", err
 		}

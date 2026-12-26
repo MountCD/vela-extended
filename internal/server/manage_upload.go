@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
 	"net/url"
 	"strings"
 
@@ -21,18 +20,15 @@ type uploadResult struct {
 
 func (s *Server) webUpload(m *manageRequest) {
 	w, r, p, view := m.w, m.r, m.p, m.view
-	if !s.sameOrigin(r) {
-		http.Error(w, "Invalid origin", http.StatusForbidden)
-		return
-	}
 	reader, err := r.MultipartReader()
 	if err != nil {
-		http.Error(w, "Invalid upload", 400)
+		s.badForm(m)
 		return
 	}
 	fields := url.Values{}
 	fields.Set("csrf", r.Header.Get("X-Vela-CSRF"))
 	var results []uploadResult
+	fieldCount := 0
 	var directory string
 	for {
 		part, err := reader.NextPart()
@@ -40,35 +36,43 @@ func (s *Server) webUpload(m *manageRequest) {
 			break
 		}
 		if err != nil {
-			http.Error(w, "Incomplete upload", 400)
+			s.badForm(m)
 			return
 		}
 		if part.FormName() != "file" {
+			fieldCount++
+			if fieldCount > 8 {
+				s.badForm(m)
+				return
+			}
 			data, err := io.ReadAll(io.LimitReader(part, 8193))
 			if err != nil || len(data) > 8192 || len(results) > 0 {
-				http.Error(w, "Invalid form", 400)
+				s.badForm(m)
 				return
 			}
 			fields.Set(part.FormName(), string(data))
 			continue
 		}
 		if !s.validWebPost(r, fields.Get("csrf")) {
-			http.Error(w, "Invalid form", http.StatusForbidden)
+			s.manageForbidden(m)
 			return
 		}
 		directory, err = api.CleanPrefix(fields.Get("directory"))
-		if err != nil || !api.IsWithin(directory, p.Prefix) {
-			http.Error(w, "Invalid directory", 400)
+		if err == nil && len(results) == 0 {
+			_, err = s.svc.ShowDir(r.Context(), p, directory)
+		}
+		if err != nil {
+			s.manageMissing(w, r)
 			return
 		}
 		visibility, err := api.ParseVisibility(fields.Get("visibility"))
 		if err != nil {
-			http.Error(w, "Invalid visibility", 400)
+			s.badForm(m)
 			return
 		}
 		name := part.FileName()
 		if name == "" || len(results) >= 1000 {
-			http.Error(w, "Invalid file", 400)
+			s.badForm(m)
 			return
 		}
 		_, _, err = s.svc.Upload(r.Context(), p, service.UploadInput{Path: directory + name, Body: part, ContentLength: -1, Visibility: &visibility, IfNoneMatch: true})
@@ -79,7 +83,7 @@ func (s *Server) webUpload(m *manageRequest) {
 		results = append(results, result)
 	}
 	if len(results) == 0 {
-		http.Error(w, "Select a file.", 400)
+		s.badForm(m)
 		return
 	}
 	if r.Header.Get("Accept") == "application/json" {
@@ -94,8 +98,7 @@ func (s *Server) webUpload(m *manageRequest) {
 		}
 	}
 	if len(failures) == 0 {
-		// #nosec G710 -- local path with escaped query and validated segments.
-		http.Redirect(w, r, "/"+api.EscapePath(directory)+"?result=saved", http.StatusSeeOther)
+		s.redirectResult(m, directory, "uploaded", len(results), "")
 		return
 	}
 	page := index.ManagePage{Page: index.BuildPage(s.site(), s.opts.Version, directory, nil, nil, s.opts.Clock.Now(), view), Action: "upload", Error: "Failed: " + strings.Join(failures, ", ")}

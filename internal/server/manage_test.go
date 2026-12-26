@@ -25,8 +25,8 @@ func TestWebManagement(t *testing.T) {
 	post := func(action string, values url.Values) resp {
 		return h.do("POST", "/_vela/"+action, "", strings.NewReader(values.Encode()), "Cookie", cookie, "Content-Type", "application/x-www-form-urlencoded", "Sec-Fetch-Site", "same-origin")
 	}
-	expectStatus(t, post("directory", url.Values{"name": {"docs"}, "csrf": {"bad"}}), 403)
-	folder := post("directory", url.Values{"name": {"docs"}, "csrf": {token}})
+	expectStatus(t, post("directory/new", url.Values{"name": {"docs"}, "csrf": {"bad"}}), 403)
+	folder := post("directory/new", url.Values{"name": {"docs"}, "csrf": {token}})
 	expectStatus(t, folder, 303)
 	expectStatus(t, h.as(cookie, "GET", folder.header.Get("Location")), 200)
 	var data bytes.Buffer

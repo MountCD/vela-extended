@@ -1,10 +1,16 @@
 package server
 
 import (
+	"errors"
+	"io"
+	"mime"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 
 	"go.xchunk.org/vela/api"
+	"go.xchunk.org/vela/internal/ids"
 	"go.xchunk.org/vela/internal/index"
 	"go.xchunk.org/vela/internal/service"
 )
@@ -29,17 +35,18 @@ var manageActions map[string]manageAction
 
 func init() {
 	manageActions = map[string]manageAction{
-		"directory":      {title: "Create directory", get: entryAction("directory"), post: entryAction("directory"), limit: 256 << 10},
+		"directory":      {title: "Directory", get: entryAction("directory")},
+		"directory/new":  {title: "New directory", get: entryAction("directory/new"), post: entryAction("directory/new"), limit: 64 << 10},
 		"upload":         {title: "Upload", get: entryAction("upload"), post: (*Server).webUpload},
-		"rename":         {title: "Rename", get: entryAction("rename"), post: entryAction("rename"), limit: 256 << 10},
-		"move":           {title: "Move", get: entryAction("move"), post: entryAction("move"), limit: 256 << 10},
-		"metadata":       {title: "Edit metadata", get: entryAction("metadata"), post: entryAction("metadata"), limit: 256 << 10},
-		"visibility":     {title: "Change visibility", get: entryAction("visibility"), post: entryAction("visibility"), limit: 256 << 10},
-		"directory/edit": {title: "Edit directory", get: entryAction("directory/edit"), post: entryAction("directory/edit"), limit: 256 << 10},
-		"bulk":           {title: "Select", post: entryAction("bulk"), limit: 256 << 10},
+		"rename":         {title: "Rename", get: entryAction("rename"), post: entryAction("rename"), limit: 64 << 10},
+		"move":           {title: "Move", get: entryAction("move"), post: entryAction("move"), limit: 4 << 20},
+		"metadata":       {title: "Edit metadata", get: entryAction("metadata"), post: entryAction("metadata"), limit: 4 << 20},
+		"visibility":     {title: "Change visibility", get: entryAction("visibility"), post: entryAction("visibility"), limit: 4 << 20},
+		"directory/edit": {title: "Edit directory", get: entryAction("directory/edit"), post: entryAction("directory/edit"), limit: 64 << 10},
+		"bulk":           {title: "Select", post: entryAction("bulk"), limit: 4 << 20},
 		"trash":          {title: "Trash", get: entryAction("trash")},
-		"trash/delete":   {title: "Move to trash", post: entryAction("trash/delete"), limit: 256 << 10},
-		"trash/restore":  {title: "Restore", get: entryAction("trash/restore"), post: entryAction("trash/restore"), limit: 256 << 10},
+		"trash/delete":   {title: "Move to trash", post: entryAction("trash/delete"), limit: 4 << 20},
+		"trash/restore":  {title: "Restore", get: entryAction("trash/restore"), post: entryAction("trash/restore"), limit: 64 << 10},
 	}
 }
 
@@ -62,33 +69,113 @@ func (s *Server) managementSession(r *http.Request, p *service.Principal) *index
 	return view
 }
 
-func (s *Server) manage(w http.ResponseWriter, r *http.Request, _ string, a manageAction) {
+func (s *Server) manage(w http.ResponseWriter, r *http.Request, name string, a manageAction) {
+	info(r).route = "manage-" + strings.ReplaceAll(name, "/", "-")
+	s.htmlHeaders(w.Header(), true)
+	if !s.opts.WebAuth {
+		w.Header().Set("Vary", "Cookie")
+		w.Header().Set("Referrer-Policy", referrerSameOrigin)
+	}
 	p := s.session(r)
 	view := s.managementSession(r, p)
-	s.htmlHeaders(w.Header(), true)
 	if view == nil || !view.Write {
-		s.publicError(w, r, http.StatusNotFound, "Not found", "")
+		s.manageMissing(w, r)
 		return
 	}
-
-	m := &manageRequest{w: w, r: r, p: *p, view: view, form: r.URL.Query()}
-	handler := a.get
-	if r.Method == http.MethodPost {
+	var handler func(*Server, *manageRequest)
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		handler = a.get
+	case http.MethodPost:
 		handler = a.post
 	}
-	if handler == nil || r.Method != http.MethodPost && r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	if handler == nil {
+		allow := "GET, HEAD, POST"
+		if a.post == nil {
+			allow = "GET, HEAD"
+		} else if a.get == nil {
+			allow = "POST"
+		}
+		w.Header().Set("Allow", allow)
+		s.publicError(w, r, http.StatusMethodNotAllowed, "Method not allowed", "")
 		return
 	}
-	if r.Method == http.MethodPost && a.limit > 0 {
-		r.Body = http.MaxBytesReader(w, r.Body, a.limit)
-		if !s.sameOrigin(r) || r.ParseForm() != nil || !s.validWebPost(r, r.PostForm.Get("csrf")) {
-			http.Error(w, "Invalid form", http.StatusForbidden)
+	m := &manageRequest{w: w, r: r, p: *p, view: view}
+	if r.Method != http.MethodPost {
+		m.form = r.URL.Query()
+	} else {
+		// Reject foreign requests before reading even the first byte of a form.
+		if !s.sameOrigin(r) {
+			s.manageForbidden(m)
 			return
 		}
-		m.form = r.PostForm
+		if a.limit > 0 {
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, a.limit))
+			var large *http.MaxBytesError
+			if errors.As(err, &large) {
+				s.publicError(w, r, http.StatusRequestEntityTooLarge, "Too large", "Select fewer entries and try again.")
+				return
+			}
+			typ, _, parseErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if err != nil || parseErr != nil || typ != "application/x-www-form-urlencoded" {
+				s.badForm(m)
+				return
+			}
+			m.form, err = url.ParseQuery(string(body))
+			if err != nil {
+				s.badForm(m)
+				return
+			}
+			if !s.validWebPost(r, m.form.Get("csrf")) {
+				s.manageForbidden(m)
+				return
+			}
+		}
 	}
 	handler(s, m)
+}
+
+func (s *Server) manageMissing(w http.ResponseWriter, r *http.Request) {
+	s.publicError(w, r, http.StatusNotFound, "Not found", "There is nothing at this address.")
+}
+func (s *Server) manageForbidden(m *manageRequest) {
+	s.publicError(m.w, m.r, http.StatusForbidden, "Forbidden", "Submit this form from Vela's own pages.")
+}
+func (s *Server) badForm(m *manageRequest) {
+	s.publicError(m.w, m.r, http.StatusBadRequest, "Bad request", "The form could not be read.")
+}
+
+func (s *Server) redirectResult(m *manageRequest, directory, result string, n int, undo string) {
+	prefix, err := api.CleanPrefix(directory)
+	if err != nil {
+		s.manageMissing(m.w, m.r)
+		return
+	}
+	target := folderURL(prefix)
+	if m.r.Method != http.MethodPost {
+		target = "/" + api.EscapePath(prefix)
+		q := url.Values{}
+		for _, key := range []string{"select", "all", "result", "n", "undo"} {
+			if m.form.Has(key) {
+				q.Set(key, m.form.Get(key))
+			}
+		}
+		if len(q) > 0 {
+			target += "?" + q.Encode()
+		}
+	} else {
+		if result != "" {
+			target += "&result=" + url.QueryEscape(result)
+		}
+		if n > 0 && n <= 1000000 {
+			target += "&n=" + strconv.Itoa(n)
+		}
+		if ids.Valid(undo) {
+			target += "&undo=" + url.QueryEscape(undo)
+		}
+	}
+	// #nosec G710 -- local path with escaped query and validated segments.
+	http.Redirect(m.w, m.r, target, http.StatusSeeOther)
 }
 
 func (s *Server) renderManagement(w http.ResponseWriter, page index.ManagePage) {
