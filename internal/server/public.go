@@ -216,6 +216,13 @@ func (s *Server) serveAsset(w http.ResponseWriter, r *http.Request, name string)
 		s.publicError(w, r, http.StatusNotFound, "Not found", "")
 		return
 	}
+	switch a.Name {
+	case "drag-drop.js", "selection.js", "upload.js":
+		if !s.opts.WebAuth || !s.opts.WebWrite {
+			s.publicError(w, r, http.StatusNotFound, "Not found", "")
+			return
+		}
+	}
 	ext := strings.ToLower(path.Ext(a.Name))
 	ct := assetTypes[ext]
 	if ct == "" {
