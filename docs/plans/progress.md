@@ -14,7 +14,7 @@ entry below. Sessions of the final review end with `done`.
 | 01.1 Authority and pipeline | approved | 573e763–cb1e0e4 | [Review](../../reviews/01-1.md) |
 | 01.2 Page model and components | approved | d0bc68f–b86c2e7 | [Review](../../reviews/01-2.md) |
 | 01.3 Directories and upload | approved | fac15c1–d03bff4 | [Review](../../reviews/01-3.md) |
-| 01.4 Rename and move | review | 649b9de–6552ed7 | |
+| 01.4 Rename and move | review | 649b9de–67d15c1 | [Review](../../reviews/01-4.md) |
 | 01.5 Metadata, visibility, settings | open | | |
 | 01.6 Selection and trash | open | | |
 | 01.7 Browser tests and documentation | open | | |
@@ -68,6 +68,13 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 01.4 follow-up — P01.4-R1 through R3 fixed. Please recheck these three
+  findings. Directory renames now check the destination inside the write
+  transaction. Unchanged names use a read-only version check. Valid paths
+  are normalized before comparison. Passed make test, make lint, make
+  check-neutrality and make test-webui, including Enter in Chromium with
+  scripts on and off.
 
 - 01.4 — Rename uses MoveBatch with ID and revision for files and
   symlinks. The name check reuses directory creation's conflict messages.
