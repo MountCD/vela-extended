@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"go.xchunk.org/vela/api"
 	"go.xchunk.org/vela/internal/server"
@@ -174,7 +175,7 @@ func TestWebUploadHidesOutsideConflict(t *testing.T) {
 func TestWebTrashPagination(t *testing.T) {
 	h := managementHarness(t)
 	cookie := h.session(h.ts.AdminKey)
-	for i := range 101 {
+	for i := range 250 {
 		path := fmt.Sprintf("note-%03d", i)
 		h.upload(path, "private")
 		if _, err := h.ts.Service.TrashBatch(t.Context(), service.Principal{Scope: api.ScopeAdmin}, []string{path}); err != nil {
@@ -182,16 +183,31 @@ func TestWebTrashPagination(t *testing.T) {
 		}
 	}
 	const trash = "/_vela/trash"
-	first := h.as(cookie, "GET", trash)
-	expectStatus(t, first, 200)
-	next := regexp.MustCompile(`href="(/_vela/trash\?before=\d+)">Next</a>`).FindSubmatch(first.body)
-	if len(next) != 2 || bytes.Contains(first.body, []byte("note-000")) || bytes.Contains(first.body, []byte(">Previous</a>")) {
-		t.Fatal("wrong first page")
-	}
-	last := h.as(cookie, "GET", string(next[1]))
-	expectStatus(t, last, 200)
-	if !bytes.Contains(last.body, []byte("note-000")) || bytes.Contains(last.body, []byte("note-001")) || bytes.Contains(last.body, []byte(">Next</a>")) || !bytes.Contains(last.body, []byte(`href="/_vela/trash">Previous</a>`)) {
-		t.Fatal("wrong last page")
+	next := regexp.MustCompile(`href="(/_vela/trash\?before=\d+)">Next</a>`)
+	route := trash
+	for i, size := range []int{100, 100, 50} {
+		page := h.as(cookie, "GET", route)
+		expectStatus(t, page, 200)
+		if bytes.Count(page.body, []byte(">Restore</a>")) != size || bytes.Contains(page.body, []byte(`href="/_vela/trash">Previous</a>`)) != (i > 0) {
+			t.Fatalf("wrong page %d", i)
+		}
+		for j := range 250 {
+			want := j >= max(0, 150-100*i) && j < 250-100*i
+			if bytes.Contains(page.body, []byte(fmt.Sprintf("note-%03d", j))) != want {
+				t.Fatalf("wrong item %d on page %d", j, i)
+			}
+		}
+		match := next.FindSubmatch(page.body)
+		if i == 2 {
+			if match != nil {
+				t.Fatal("unexpected next page")
+			}
+		} else {
+			if match == nil {
+				t.Fatal("missing next page")
+			}
+			route = string(match[1])
+		}
 	}
 }
 
@@ -421,4 +437,67 @@ func TestWebTrashRestore(t *testing.T) {
 		t.Fatal("missing count")
 	}
 	expectStatus(t, h.as(cookie, "GET", "/elsewhere/a"), 200)
+}
+
+func TestWebTrashRemainingMembers(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.AdminKey)
+	admin := service.Principal{Scope: api.ScopeAdmin}
+	svc := h.ts.Service
+	ctx := t.Context()
+	for _, path := range []string{"docs/first", "docs/second", "docs/third", "docs/fourth", "legacy/file", "folder/file"} {
+		h.upload(path, "data")
+	}
+	expiry := h.ts.Clock.Now().Add(time.Hour)
+	obj, err := svc.Stat(ctx, admin, "docs/third")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.Patch(ctx, admin, obj.Path, api.ObjectPatch{ExpiresAt: api.Some(expiry)}, obj.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.Delete(ctx, admin, service.DeleteParams{Path: "legacy/file"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.TrashBatch(ctx, admin, []string{"folder/"}); err != nil {
+		t.Fatal(err)
+	}
+	group, err := svc.TrashBatch(ctx, admin, []string{"docs/first", "docs/second", "docs/third", "docs/fourth"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := svc.ListTrash(ctx, admin, service.TrashParams{Prefix: "docs/", Limit: 10})
+	if err != nil || len(list.Entries) != 4 {
+		t.Fatalf("list: %+v %v", list, err)
+	}
+	for _, entry := range list.Entries {
+		switch entry.OriginalPath {
+		case "docs/first":
+			_, err = svc.Restore(ctx, admin, entry.ID, api.RestoreRequest{})
+		case "docs/second":
+			err = svc.PurgeTrashEntry(ctx, admin, entry.ID)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.ts.Clock.Advance(2 * time.Hour)
+	page := h.as(cookie, "GET", "/_vela/trash")
+	for _, text := range []string{"<td>folder/</td><td>/</td>", "<td>file</td><td>/legacy/</td>", "<td>2 selected entries</td><td>/docs/</td>"} {
+		if !strings.Contains(string(page.body), text) {
+			t.Errorf("missing %s", text)
+		}
+	}
+	restored := h.postManagement(cookie, "trash/restore", url.Values{"id": {group.ID}})
+	expectStatus(t, restored, 303)
+	if !strings.Contains(restored.header.Get("Location"), "n=2") {
+		t.Fatal("wrong remaining count")
+	}
+	expectStatus(t, h.as(cookie, "GET", "/docs/second"), 404)
+	for _, path := range []string{"docs/third", "docs/fourth"} {
+		obj, err = svc.Stat(ctx, admin, path)
+		if err != nil || obj.ExpiresAt != nil {
+			t.Fatalf("restored: %+v %v", obj, err)
+		}
+	}
 }

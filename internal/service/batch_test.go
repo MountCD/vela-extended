@@ -50,6 +50,8 @@ func TestTrashBatchPartialAccess(t *testing.T) {
 	if err != nil || len(groups) != 0 {
 		t.Fatalf("groups: %+v %v", groups, err)
 	}
+	_, err = e.svc.TrashGroupInfo(e.ctx, p, group.ID)
+	wantErr(t, err, service.ErrNotFound)
 	_, err = e.svc.RestoreGroup(e.ctx, p, group.ID, "")
 	wantErr(t, err, service.ErrNotFound)
 }
