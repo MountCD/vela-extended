@@ -62,11 +62,27 @@ func selection(ctx context.Context, w Reader, p Principal, paths []string) ([]do
 
 // CountSelection counts the objects affected by a batch without changing them.
 func (s *Service) CountSelection(ctx context.Context, p Principal, paths []string) (int, error) {
+	count, _, err := s.SelectionVisibility(ctx, p, paths)
+	return count, err
+}
+
+// SelectionVisibility returns the count and common visibility, empty for mixed selections.
+func (s *Service) SelectionVisibility(ctx context.Context, p Principal, paths []string) (int, api.Visibility, error) {
 	if err := p.require(api.ScopeRW); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	objects, _, err := selection(ctx, s.store, p, paths)
-	return len(objects), err
+	if err != nil {
+		return 0, "", err
+	}
+	common := objects[0].Visibility
+	for _, obj := range objects[1:] {
+		if obj.Visibility != common {
+			common = ""
+			break
+		}
+	}
+	return len(objects), common, nil
 }
 
 // TrashGroup summarizes one deletion. Path names its file or directory.

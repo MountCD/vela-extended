@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -24,7 +25,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 	target := values.Get("path")
 	selected := values["selected"]
 	bulk := action == "bulk"
-	if action == "move" && r.Method == http.MethodPost {
+	if (action == "move" || action == "visibility") && r.Method == http.MethodPost {
 		target = ""
 		if len(selected) == 0 {
 			s.publicError(w, r, http.StatusBadRequest, "Nothing selected", "Select files or directories first.")
@@ -96,7 +97,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 		page.Target = ""
 		page.Submit = "Create directory"
 	}
-	if action == "move" {
+	if action == "move" || action == "visibility" {
 		page.Target = ""
 	}
 	if page.Target == "" {
@@ -190,7 +191,30 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 	case "move":
 		return s.movePicker(r, p, page, directory, values)
 	case "visibility":
-		field("visibility", "Visibility", "private", "private", "unlisted", "public")
+		count, common, err := s.svc.SelectionVisibility(r.Context(), p, page.Entries)
+		if err != nil {
+			return err
+		}
+		if len(page.Entries) == 1 && !strings.HasSuffix(page.Entries[0], "/") {
+			obj, err := s.svc.Stat(r.Context(), p, page.Entries[0])
+			if err != nil {
+				return err
+			}
+			common = obj.Visibility
+			hidden("id", obj.ID)
+			hidden("revision", strconv.FormatInt(obj.Revision, 10))
+		}
+		for _, entry := range page.Entries {
+			if strings.HasSuffix(entry, "/") {
+				page.Info = append(page.Info, fmt.Sprintf("Changes %d files. Files added later are not affected.", count))
+				break
+			}
+		}
+		page.Fields = append(page.Fields, index.Field{Name: "visibility", Label: "Visibility", Type: "radio", Value: string(common), Required: true, Options: []index.Option{
+			{Value: "public", Label: "Public: listed and open to everyone"},
+			{Value: "unlisted", Label: "Unlisted: open to anyone with the URL"},
+			{Value: "private", Label: "Private: only with a key or a signed link", Hint: "Existing signed links keep working until they expire."},
+		}})
 	case "metadata":
 		var obj api.Object
 		if page.Target != "" {
@@ -391,7 +415,18 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 		patch := &batch.Patch
 		single := values.Get("path") != "" && !strings.HasSuffix(selected[0], "/")
 		if action == "visibility" {
-			patch.Visibility = api.Some(api.Visibility(values.Get("visibility")))
+			visibility := api.Visibility(values.Get("visibility"))
+			if !visibility.Valid() {
+				return "", "", fieldError("visibility", "choose a visibility")
+			}
+			patch.Visibility = api.Some(visibility)
+			if len(selected) == 1 && !strings.HasSuffix(selected[0], "/") {
+				if revision <= 0 || values.Get("id") == "" {
+					return "", "", invalid
+				}
+				_, err = s.svc.PatchObject(ctx, p, selected[0], *patch, service.Precondition{ID: values.Get("id"), Revision: revision})
+				return directory, "", err
+			}
 		} else {
 			tags := strings.FieldsFunc(values.Get("tags"), func(c rune) bool { return c == ',' })
 			for i := range tags {
@@ -424,11 +459,7 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 				return "", "", err
 			}
 		}
-		if single {
-			_, err = s.svc.Patch(ctx, p, selected[0], *patch, revision)
-		} else {
-			_, err = s.svc.PatchBatch(ctx, p, selected, batch)
-		}
+		_, err = s.svc.PatchBatch(ctx, p, selected, batch)
 	default:
 		return "", "", invalid
 	}

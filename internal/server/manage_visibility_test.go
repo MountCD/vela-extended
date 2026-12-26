@@ -1,0 +1,51 @@
+package server_test
+
+import (
+	"bytes"
+	"fmt"
+	"net/url"
+	"strings"
+	"testing"
+
+	"go.xchunk.org/vela/api"
+)
+
+func (h *harness) submitSettings(cookie, action string, values url.Values) resp {
+	values.Set("csrf", manageToken(cookie))
+	return h.do("POST", "/_vela/"+action, "", strings.NewReader(values.Encode()), "Cookie", cookie, "Content-Type", "application/x-www-form-urlencoded", "Sec-Fetch-Site", "same-origin")
+}
+
+func TestManageVisibility(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.AdminKey)
+	file := h.upload("docs/a", "a", api.HeaderVisibility, "public")
+	h.upload("docs/b", "b", api.HeaderVisibility, "private")
+	form := h.as(cookie, "GET", "/_vela/visibility?path=docs/a")
+	if !bytes.Contains(form.body, []byte(`value="public" checked`)) || !bytes.Contains(form.body, []byte(`name="selected" value="docs/a"`)) {
+		t.Fatal("missing file selection")
+	}
+	mixed := h.submitSettings(cookie, "bulk", url.Values{"action": {"visibility"}, "selected": {"docs/a", "docs/b"}})
+	expectStatus(t, mixed, 200)
+	if bytes.Contains(mixed.body, []byte(" checked")) || !bytes.Contains(mixed.body, []byte(" required")) {
+		t.Fatal("mixed selection")
+	}
+	dir := h.as(cookie, "GET", "/_vela/visibility?path=docs/")
+	count := bytes.Index(dir.body, []byte("Changes 2 files. Files added later are not affected."))
+	if count < 0 || count > bytes.Index(dir.body, []byte("button-primary")) {
+		t.Fatal("missing count before submit")
+	}
+	expectStatus(t, h.do("GET", "/docs/a", "", nil), 200)
+	var link api.Link
+	h.admin("POST", api.RouteLinks, `{"path":"docs/a","ttl":"1h"}`).json(t, &link)
+	u, err := url.Parse(*link.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := url.Values{"selected": {"docs/a"}, "apply": {"1"}, "id": {file.ID}, "revision": {fmt.Sprint(file.Revision)}, "visibility": {"private"}}
+	expectStatus(t, h.submitSettings(cookie, "visibility", values), 303)
+	expectStatus(t, h.do("GET", "/docs/a", "", nil), 404)
+	expectStatus(t, h.do("GET", u.RequestURI(), "", nil), 200)
+	expectStatus(t, h.submitSettings(cookie, "visibility", values), 412)
+	expectStatus(t, h.submitSettings(cookie, "visibility", url.Values{"selected": {"docs/"}, "apply": {"1"}, "visibility": {"unlisted"}}), 303)
+	expectStatus(t, h.do("GET", "/docs/b", "", nil), 200)
+}
