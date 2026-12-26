@@ -34,6 +34,7 @@ scripts. CI checks secrets across Git history; never commit real credentials.
 | `make lint` | Formatting and static analysis with the pinned golangci-lint | Go |
 | `make test-e2e` | Real nginx accel/proxy delivery, validators, headers, cache, and query-free logs | Docker on Linux with host networking |
 | `make test-s3` | Shared blob contract, R2 HTTP delivery, migration, and failure cleanup | Docker, curl, and Go |
+| `make test-webui` | Chromium browser tests with and without JavaScript | Go, Node.js 22, and Chromium system dependencies |
 | `make validate-examples` | Syntax and integration of all supplied nginx scenarios | Docker and OpenSSL |
 
 `make test-s3` builds the pinned test-only MinIO release from source and runs
