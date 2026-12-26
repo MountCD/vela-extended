@@ -11,7 +11,7 @@ entry below. Sessions of the final review end with `done`.
 | 00.1 Green baseline | approved | 08e257b–d432507 | |
 | 00.2 Browser test harness | approved | 59e09a8–5042971 | [Review](../../reviews/00-2.md) |
 | 00 plan review | approved | 515cfe7–499eed7 | [Review](../../reviews/00-plan.md) |
-| 01.1 Authority and pipeline | open | | |
+| 01.1 Authority and pipeline | review | 573e763–22c3a09 | |
 | 01.2 Page model and components | open | | |
 | 01.3 Directories and upload | open | | |
 | 01.4 Rename and move | open | | |
@@ -68,6 +68,21 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 01.1 — Based on master merge 57f4107 (PR #2). All five tasks are ready
+  for independent review. At 22c3a09, build, vet, test, lint, check-neutrality,
+  test-webui, test-e2e, validate-examples and test-s3 passed on a clean tree.
+  The first S3 run overlapped a test edit and was superseded by the clean run.
+  The authority tests change the SQLite key immediately before Update and
+  use data_version on that same connection to detect unintended commits.
+  Call sites in manage.go followed the new service signatures. public.go
+  dispatches exact management paths even with writes off so denied POSTs
+  receive the themed 404 before method checks. TestWebManagement now posts
+  to directory/new. The old directory POST is covered as 405. The existing
+  toolbar's GET with new=1 still opens the form until 01.3 switches the link.
+  No templates changed. Later stages must wire identity fields into the forms,
+  complete per-file upload responses and add trash navigation. Unknown errors
+  log the request ID and error type to avoid logging submitted paths.
 
 - 00 plan review — Approved after independent verification of 499eed7.
   Custom theme overrides work with web writes off. Embedded management
