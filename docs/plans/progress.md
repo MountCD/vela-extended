@@ -9,7 +9,7 @@ entry below. Sessions of the final review end with `done`.
 | Stage | Status | Commits | Review |
 | --- | --- | --- | --- |
 | 00.1 Green baseline | approved | 08e257b–d432507 | |
-| 00.2 Browser test harness | review | 59e09a8–d94dca6 | |
+| 00.2 Browser test harness | review | 59e09a8–5042971 | P1 fixed in 5042971 |
 | 00 plan review | open | | |
 | 01.1 Authority and pipeline | open | | |
 | 01.2 Page model and components | open | | |
@@ -68,6 +68,12 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 00.2 review — The worker strips inherited VELA_* settings and forces
+  filesystem storage after applying fixture options. Both browser tests failed
+  before the fix and passed afterward with VELA_STORAGE=r2, empty R2 credentials
+  and VELA_ROOT_INDEX=off. CI now exercises this case. The regular browser
+  run, test, lint and check-neutrality also passed.
 
 - 00.2 — Passed test, lint, check-neutrality, build-auth and two consecutive
   test-webui runs. Local Node.js was 26.15.1. Checked the workflow YAML locally.
