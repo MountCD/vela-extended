@@ -10,10 +10,11 @@ import (
 
 func (s *Server) trashFields(r *http.Request, p service.Principal, page *index.ManagePage) error {
 	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-	groups, _, err := s.svc.ListTrashGroups(r.Context(), p, before, 100)
+	groups, next, err := s.svc.ListTrashGroups(r.Context(), p, before, 100)
 	if err != nil {
 		return err
 	}
+	page.TrashBefore, page.TrashNext = before, next
 	for _, g := range groups {
 		name := g.Path
 		if name == "" {

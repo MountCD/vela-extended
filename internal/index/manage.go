@@ -14,7 +14,9 @@ type ManagePage struct {
 	Selected []string
 	Fields   []Field
 	Groups   []Group
-	Uploads  []UploadResult
+	// TrashBefore and TrashNext are the current and next page cursors.
+	TrashBefore, TrashNext int64
+	Uploads                []UploadResult
 }
 
 // UploadResult describes a single file in a multipart upload.

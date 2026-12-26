@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"bytes"
+	"fmt"
 	"mime/multipart"
 	"net/url"
 	"regexp"
@@ -10,6 +11,7 @@ import (
 
 	"go.xchunk.org/vela/api"
 	"go.xchunk.org/vela/internal/server"
+	"go.xchunk.org/vela/internal/service"
 	"go.xchunk.org/vela/internal/testutil"
 )
 
@@ -139,5 +141,29 @@ func TestWebUploadHidesOutsideConflict(t *testing.T) {
 	expectStatus(t, rest, 409)
 	if !bytes.Contains(rest.body, []byte(`"conflicting_path":"docs"`)) {
 		t.Fatalf("missing REST detail: %s", rest.body)
+	}
+}
+
+func TestWebTrashPagination(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.AdminKey)
+	for i := range 101 {
+		path := fmt.Sprintf("note-%03d", i)
+		h.upload(path, "private")
+		if _, err := h.ts.Service.TrashBatch(t.Context(), service.Principal{Scope: api.ScopeAdmin}, []string{path}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const trash = "/_vela/trash"
+	first := h.as(cookie, "GET", trash)
+	expectStatus(t, first, 200)
+	next := regexp.MustCompile(`href="(/_vela/trash\?before=\d+)">Next</a>`).FindSubmatch(first.body)
+	if len(next) != 2 || bytes.Contains(first.body, []byte("note-000")) || bytes.Contains(first.body, []byte(">Previous</a>")) {
+		t.Fatal("wrong first page")
+	}
+	last := h.as(cookie, "GET", string(next[1]))
+	expectStatus(t, last, 200)
+	if !bytes.Contains(last.body, []byte("note-000")) || bytes.Contains(last.body, []byte("note-001")) || bytes.Contains(last.body, []byte(">Next</a>")) || !bytes.Contains(last.body, []byte(`href="/_vela/trash">Previous</a>`)) {
+		t.Fatal("wrong last page")
 	}
 }

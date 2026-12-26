@@ -18,6 +18,12 @@
 <tr><td>{{.Name}}</td><td>{{.Count}}</td><td><time datetime="{{iso .DeletedAt}}">{{date .DeletedAt}}</time></td><td><a class="button" href="/_vela/trash/restore?id={{.ID}}">Restore</a></td></tr>
 {{end}}</tbody></table>
 {{else}}<p class="empty">The trash is empty.</p>{{end}}
+{{if or .TrashBefore .TrashNext}}
+<nav class="toolbar" aria-label="Trash pages">
+{{if .TrashBefore}}<a class="button" href="/_vela/trash">Previous</a>{{end}}
+{{if .TrashNext}}<a class="button" href="/_vela/trash?before={{.TrashNext}}">Next</a>{{end}}
+</nav>
+{{end}}
 {{else}}
 <form class="form" action="/_vela/{{.Action}}" method="post" {{if eq .Action "upload"}}enctype="multipart/form-data"{{end}}>
 <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
