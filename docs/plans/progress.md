@@ -16,8 +16,8 @@ entry below. Sessions of the final review end with `done`.
 | 01.3 Directories and upload | approved | fac15c1–d03bff4 | [Review](../../reviews/01-3.md) |
 | 01.4 Rename and move | approved | 649b9de–af6c613 | [Review](../../reviews/01-4.md) |
 | 01.5 Metadata, visibility, settings | approved | 3999032–ac5a71a | [Review](../../reviews/01-5.md) |
-| 01.6 Selection and trash | review | 24ce03b–6d1167f, eed39c8 | |
-| 01.7 Browser tests and documentation | review | 97254c7–e21970f | |
+| 01.6 Selection and trash | approved | 24ce03b–6d1167f, eed39c8, a33e86f | [Review](../../reviews/01-6.md) |
+| 01.7 Browser tests and documentation | approved | 97254c7–e21970f | [Review](../../reviews/01-7.md) |
 | 01 plan review | open | | |
 | 02.1 Page contract | open | | |
 | 02.2 Upload queue | open | | |
@@ -67,18 +67,18 @@ None.
 
 ## Notes for later stages
 
-- 01.7 — Browser tests use Chromium without scripts for management flows
+Newest first: `stage — note`.
+
+- 01.7 approved — Browser tests use Chromium without scripts for management flows
   and a script-enabled project for axe. The six viewport and theme combinations
   cover normal, selection and virtual indexes, forms, picker and trash.
-- 01.6 — The owner confirmed that a move selection can open its form before
+- 01.6 approved — Follow-up review closed P01.6-R1 in a33e86f.
+  The owner confirmed that a move selection can open its form before
   checking existence. The transaction validates submitted paths. Immediate
   trash actions validate on dispatch. Missing paths are identified for web
   selections with multiple entries. Directory metadata applies to descendants.
   Trash group lookups check every remaining member. When the original parent
   lies outside the prefix, the listing and redirect use the key prefix.
-
-
-Newest first: `stage — note`.
 
 - 01.5 approved — Follow-up review closed both findings. Metadata normalizes
   line endings before validation, including at the 4096-character limit.
