@@ -52,9 +52,9 @@ func (p ManagePage) MoreEntries() int { return max(0, len(p.Entries)-10) }
 
 // Group represents a recoverable trash operation.
 type Group struct {
-	ID, Name  string
-	Count     int
-	DeletedAt time.Time
+	ID, Name, Location string
+	Count              int
+	DeletedAt          time.Time
 }
 
 // RenderManage renders the authenticated management page.

@@ -116,10 +116,11 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 		submit = !bulk && !values.Has("browse") && values.Get("go") == "1"
 	}
 	if r.Method == http.MethodPost && submit {
-		dest, undo, err := s.applyManagement(r, *p, action, selected, directory, values)
+		var restored int
+		dest, undo, err := s.applyManagement(r, *p, action, selected, directory, values, &restored)
 		if err == nil {
 			result := map[string]string{"directory/new": "", "rename": "renamed", "move": "moved", "metadata": "saved", "visibility": "saved", "directory/edit": "saved", "trash/delete": "trashed", "trash/restore": "restored"}[action]
-			n := 0
+			n := restored
 			if action == "move" {
 				n = len(selected)
 			}
@@ -128,6 +129,7 @@ func (s *Server) manageEntry(m *manageRequest, action string) {
 		}
 		var handled bool
 		status, page.Error, handled = s.manageFailure(m, err)
+
 		if handled {
 			return
 		}
@@ -279,8 +281,14 @@ func (s *Server) managementFields(r *http.Request, p service.Principal, page *in
 	case "trash":
 		return s.trashFields(r, p, page)
 	case "trash/restore":
+		group, err := s.svc.TrashGroupInfo(r.Context(), p, values.Get("id"))
+		if err != nil {
+			return err
+		}
+		page.Info = append(page.Info, fmt.Sprintf("%s (%d)", trashGroupView(group).Name, group.Count))
 		hidden("id", values.Get("id"))
-		field("directory", "Destination (optional)", "")
+		field("directory", "Restore to", "")
+		page.Fields[len(page.Fields)-1].Hint = "Leave empty to use the original location."
 	}
 	return nil
 }
@@ -333,7 +341,7 @@ func (s *Server) movePicker(r *http.Request, p service.Principal, page *index.Ma
 	return nil
 }
 
-func (s *Server) applyManagement(r *http.Request, p service.Principal, action string, selected []string, directory string, values url.Values) (string, string, error) {
+func (s *Server) applyManagement(r *http.Request, p service.Principal, action string, selected []string, directory string, values url.Values, restored *int) (string, string, error) {
 	ctx := r.Context()
 	name := values.Get("name")
 	rawDest := values.Get("directory")
@@ -389,8 +397,18 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 		_, err = s.svc.MoveBatch(ctx, p, []api.MoveRequest{{From: source, To: target, Recursive: recursive}}, opts)
 		return directory, "", err
 	case "trash/restore":
-		_, err := s.svc.RestoreGroup(ctx, p, values.Get("id"), dest)
-		return directory, "", err
+		group, err := s.svc.TrashGroupInfo(ctx, p, values.Get("id"))
+		if err != nil {
+			return "", "", err
+		}
+		*restored, err = s.svc.RestoreGroup(ctx, p, values.Get("id"), dest)
+		if rawDest == "" {
+			dest = group.Base
+		}
+		if !p.Covers(dest) {
+			dest = p.Prefix
+		}
+		return dest, "", err
 	case "trash/delete":
 		group, err := s.svc.TrashBatch(ctx, p, selected)
 		return directory, group.ID, err

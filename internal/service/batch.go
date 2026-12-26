@@ -171,15 +171,7 @@ func (s *Service) ListTrashGroups(ctx context.Context, p Principal, before int64
 	}
 	for i := range groups {
 		g := &groups[i]
-		switch g.Kind {
-		case "":
-			g.Kind, g.Base = "file", api.ParentPrefix(g.Path)
-		case "selection":
-			g.Path = ""
-		case "directory":
-			name, _, _ := strings.Cut(strings.TrimPrefix(g.Path, g.Base), "/")
-			g.Path = g.Base + name + "/"
-		}
+		normalizeGroup(g)
 	}
 	return groups, next, nil
 }
@@ -213,25 +205,9 @@ func (s *Service) RestoreGroup(ctx context.Context, p Principal, id, destination
 				return err
 			}
 		}
-		entries, err := w.TrashGroup(ctx, id)
+		entries, err := s.groupEntries(ctx, w, p, id)
 		if err != nil {
 			return err
-		}
-		if len(entries) == 0 {
-			entry, err := s.trashEntryFor(ctx, w, p, id)
-			if err != nil {
-				return err
-			}
-			if entry.GroupID != "" {
-				return notFoundf("group not found")
-			}
-			entry.GroupBase = api.ParentPrefix(entry.Object.Path)
-			entries = []domain.TrashEntry{entry}
-		}
-		for _, e := range entries {
-			if p.checkPath(e.Object.Path) != nil {
-				return notFoundf("group not found")
-			}
 		}
 		now := s.now()
 		for _, e := range entries {
@@ -256,4 +232,55 @@ func (s *Service) RestoreGroup(ctx context.Context, p Principal, id, destination
 		return 0, err
 	}
 	return count, nil
+}
+
+func (s *Service) groupEntries(ctx context.Context, r Reader, p Principal, id string) ([]domain.TrashEntry, error) {
+	entries, err := r.TrashGroup(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(entries) == 0 {
+		entry, err := s.trashEntryFor(ctx, r, p, id)
+		if err != nil {
+			return nil, err
+		}
+		if entry.GroupID != "" {
+			return nil, notFoundf("group not found")
+		}
+		entry.GroupBase = api.ParentPrefix(entry.Object.Path)
+		entries = []domain.TrashEntry{entry}
+	}
+	for _, e := range entries {
+		if p.checkPath(e.Object.Path) != nil {
+			return nil, notFoundf("group not found")
+		}
+	}
+	return entries, nil
+}
+
+// TrashGroupInfo checks every remaining member before disclosing a group.
+func (s *Service) TrashGroupInfo(ctx context.Context, p Principal, id string) (TrashGroup, error) {
+	if err := p.require(api.ScopeRW); err != nil {
+		return TrashGroup{}, err
+	}
+	entries, err := s.groupEntries(ctx, s.store, p, id)
+	if err != nil {
+		return TrashGroup{}, err
+	}
+	first := entries[0]
+	g := TrashGroup{ID: id, Base: first.GroupBase, Kind: first.GroupKind, Path: first.Object.Path, Count: len(entries), DeletedAt: first.DeletedAt}
+	normalizeGroup(&g)
+	return g, nil
+}
+
+func normalizeGroup(g *TrashGroup) {
+	switch g.Kind {
+	case "":
+		g.Kind, g.Base = "file", api.ParentPrefix(g.Path)
+	case "selection":
+		g.Path = ""
+	case "directory":
+		name, _, _ := strings.Cut(strings.TrimPrefix(g.Path, g.Base), "/")
+		g.Path = g.Base + name + "/"
+	}
 }

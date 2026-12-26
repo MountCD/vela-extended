@@ -93,6 +93,9 @@ func formSentence(msg string) string {
 func (s *Server) manageFailure(m *manageRequest, err error) (int, string, bool) {
 	status, text, page := s.formError(m.p, err)
 	if !page {
+		if m.r.URL.Path == "/_vela/trash/restore" && errors.Is(err, service.ErrAlreadyExists) {
+			text += " Choose another directory."
+		}
 		return status, text, false
 	}
 	title := http.StatusText(status)

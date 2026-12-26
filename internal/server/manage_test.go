@@ -380,3 +380,45 @@ func TestNewDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestWebTrashRestore(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.AdminKey)
+	h.upload("docs/a", "a")
+	h.upload("docs/b", "b")
+	removed := h.postManagement(cookie, "bulk", url.Values{"action": {"trash"}, "selected": {"docs/a", "docs/b"}})
+	expectStatus(t, removed, 303)
+	location, err := url.Parse(removed.header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := location.Query().Get("undo")
+	for _, key := range []string{h.ts.Key(t, "other", api.ScopeRW, "other/"), h.ts.AdminKey} {
+		path := "/other/?result=trashed&undo=" + id
+		if key == h.ts.AdminKey {
+			path = "/?result=trashed&undo=bad"
+		}
+		if bytes.Contains(h.as(h.session(key), "GET", path).body, []byte(">Undo<")) {
+			t.Fatal("invalid undo")
+		}
+	}
+	page := h.as(cookie, "GET", "/_vela/trash")
+	if !bytes.Contains(page.body, []byte("2 selected entries")) || !bytes.Contains(page.body, []byte("docs/")) {
+		t.Fatal("missing group")
+	}
+	h.upload("new/b", "conflict")
+	values := url.Values{"id": {id}, "directory": {"new/"}}
+	conflict := h.postManagement(cookie, "trash/restore", values)
+	expectStatus(t, conflict, 409)
+	if !bytes.Contains(conflict.body, []byte("Something already exists at new/b. Choose another directory.")) || !bytes.Contains(conflict.body, []byte(`value="new/"`)) {
+		t.Fatal("lost conflict")
+	}
+	expectStatus(t, h.as(cookie, "GET", "/new/a"), 404)
+	values.Set("directory", "elsewhere/")
+	restored := h.postManagement(cookie, "trash/restore", values)
+	expectStatus(t, restored, 303)
+	if !strings.Contains(restored.header.Get("Location"), "n=2") {
+		t.Fatal("missing count")
+	}
+	expectStatus(t, h.as(cookie, "GET", "/elsewhere/a"), 200)
+}

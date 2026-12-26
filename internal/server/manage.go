@@ -59,7 +59,7 @@ func (s *Server) managementSession(r *http.Request, p *service.Principal) *index
 		view.Select = r.URL.Query().Get("select") == "1"
 		view.All = view.Select && r.URL.Query().Get("all") == "1"
 		switch r.URL.Query().Get("result") {
-		case "uploaded", "moved":
+		case "uploaded", "moved", "restored":
 			count := r.URL.Query().Get("n")
 			if strings.Trim(count, "0123456789") != "" {
 				break
@@ -76,6 +76,8 @@ func (s *Server) managementSession(r *http.Request, p *service.Principal) *index
 						suffix = " entry."
 					}
 					view.Notice = "Moved " + strconv.Itoa(n) + suffix
+				} else if r.URL.Query().Get("result") == "restored" {
+					view.Notice = "Restored " + strconv.Itoa(n) + suffix
 				} else {
 					view.Notice = "Uploaded " + strconv.Itoa(n) + suffix
 				}
@@ -86,7 +88,11 @@ func (s *Server) managementSession(r *http.Request, p *service.Principal) *index
 			view.Notice = "Changes saved."
 		case "trashed":
 			view.Notice = "Moved to trash."
-			view.Undo = r.URL.Query().Get("undo")
+			if id := r.URL.Query().Get("undo"); ids.Valid(id) {
+				if _, err := s.svc.TrashGroupInfo(r.Context(), *p, id); err == nil {
+					view.Undo = id
+				}
+			}
 		}
 	}
 	return view
