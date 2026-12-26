@@ -12,7 +12,7 @@ entry below. Sessions of the final review end with `done`.
 | 00.2 Browser test harness | approved | 59e09a8–5042971 | [Review](../../reviews/00-2.md) |
 | 00 plan review | approved | 515cfe7–499eed7 | [Review](../../reviews/00-plan.md) |
 | 01.1 Authority and pipeline | approved | 573e763–cb1e0e4 | [Review](../../reviews/01-1.md) |
-| 01.2 Page model and components | open | | |
+| 01.2 Page model and components | blocked | d0bc68f–e05c523 | |
 | 01.3 Directories and upload | open | | |
 | 01.4 Rename and move | open | | |
 | 01.5 Metadata, visibility, settings | open | | |
@@ -63,11 +63,29 @@ entry below. Sessions of the final review end with `done`.
 
 ## Blocked
 
-None.
+- 01.2 — [Task 1.2.1](01-file-management.md#task-121-actions-replace-writable)
+  requires removing the script element. [The browser test](../../test/webui/manage.spec.js#L12)
+  requires `draggable="true"` from that script. The stage requires a green
+  `make test-webui` and the plan forbids skipping or weakening existing tests.
+  The owner can authorize moving the drag test to 02.4.1 with its original
+  assertions, or revise the plan to keep drag support through plan 01.
+  The browser test and the three script files remain in place.
 
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 01.2 — All four tasks are committed. On e05c523, `make test`, `make lint`
+  and `make check-neutrality` passed. Four of five browser tests passed.
+  The only difference in the three anonymous fixtures is the CSS hash.
+  The title still compares the display path with "/" for the root title.
+  Permission checks use server-provided actions. Directory rows omit file
+  actions and file rows omit directory settings. The shared menu receives
+  the CSRF token through the row. Hidden inputs keep server values and 412
+  responses show current values. The compatibility test uses the release
+  template from 7d7880f. Contrast on the surface in light and dark schemes
+  respectively is 5.46 and 7.59 for danger, 5.94 and 10.85 for warning,
+  6.11 and 10.07 for success.
 
 - 01.1 approved — All seven findings are closed through cb1e0e4.
   Successful web uploads return the stored NFC path. The fixes bring forward the
