@@ -111,3 +111,26 @@ func TestManageDirectoryDescription(t *testing.T) {
 	values.Set("description", strings.ReplaceAll(text, "\n", "\r\n"))
 	check(text)
 }
+
+func TestManageDirectoryHiddenRetry(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.AdminKey)
+	const route = "/_vela/directory/edit?path=docs/"
+	checkbox := regexp.MustCompile(`<input type="checkbox" [^>]*name="hidden"[^>]*>`)
+	check := func(page resp, checked bool) {
+		t.Helper()
+		input := checkbox.Find(page.body)
+		if !bytes.Contains(input, []byte(`value="true"`)) || bytes.Contains(input, []byte(" checked")) != checked {
+			t.Fatalf("unexpected checkbox: %s", input)
+		}
+	}
+	check(h.as(cookie, "GET", route), false)
+	values := url.Values{"path": {"docs/"}, "apply": {"1"}, "revision": {"0"}, "index": {"inherit"}, "noindex": {"inherit"}, "title": {strings.Repeat("x", api.MaxTitleRunes+1)}, "hidden": {""}}
+	retry := h.submitSettings(cookie, "directory/edit", values)
+	expectStatus(t, retry, 422)
+	check(retry, true)
+	values.Set("title", "Docs")
+	values.Set("hidden", "true")
+	expectStatus(t, h.submitSettings(cookie, "directory/edit", values), 303)
+	check(h.as(cookie, "GET", route), true)
+}

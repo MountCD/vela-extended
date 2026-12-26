@@ -578,7 +578,14 @@ func applySubmittedFields(fields []index.Field, values url.Values) {
 		if field.Type == "file" || (field.Type == "hidden" && field.Name != "revision" && field.Name != "id") {
 			continue
 		}
-		if values.Has(field.Name) || field.Type == "checkbox" || field.Name == "revision" {
+		if field.Type == "checkbox" {
+			fields[i].Value = ""
+			if values.Has(field.Name) {
+				fields[i].Value = "true"
+			}
+			continue
+		}
+		if values.Has(field.Name) || field.Name == "revision" {
 			fields[i].Value = values.Get(field.Name)
 		}
 	}

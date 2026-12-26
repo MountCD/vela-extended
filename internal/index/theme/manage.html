@@ -50,7 +50,7 @@
 {{if eq .Type "select"}}<select {{template "attributes" .}}>{{range .Options}}<option value="{{.Value}}" {{if eq .Value $field.Value}}selected{{end}}>{{.Label}}</option>{{end}}</select>
 {{else if eq .Type "textarea"}}<textarea {{template "attributes" .}}>
 {{.Value}}</textarea>
-{{else}}<input type="{{.Type}}" {{template "attributes" .}} {{if eq .Type "file"}}multiple{{else}}value="{{.Value}}"{{end}} {{if and (eq .Type "checkbox") .Value}}checked{{end}}>{{end}}
+{{else}}<input type="{{.Type}}" {{template "attributes" .}} {{if eq .Type "file"}}multiple{{else if eq .Type "checkbox"}}value="true"{{else}}value="{{.Value}}"{{end}} {{if and (eq .Type "checkbox") .Value}}checked{{end}}>{{end}}
 {{end}}
 {{if or .Error .Hint}}<small id="{{.Name}}-message">{{if .Error}}{{.Error}}{{else}}{{.Hint}}{{end}}</small>{{end}}
 {{if eq .Type "radio"}}</fieldset>{{end}}
