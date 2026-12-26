@@ -15,7 +15,7 @@ entry below. Sessions of the final review end with `done`.
 | 01.2 Page model and components | approved | d0bc68f–b86c2e7 | [Review](../../reviews/01-2.md) |
 | 01.3 Directories and upload | approved | fac15c1–d03bff4 | [Review](../../reviews/01-3.md) |
 | 01.4 Rename and move | approved | 649b9de–af6c613 | [Review](../../reviews/01-4.md) |
-| 01.5 Metadata, visibility, settings | open | | |
+| 01.5 Metadata, visibility, settings | in progress | 3999032 | |
 | 01.6 Selection and trash | open | | |
 | 01.7 Browser tests and documentation | open | | |
 | 01 plan review | open | | |
@@ -68,6 +68,8 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 01.5 — Task 1.5.1 committed. Resume at 1.5.2 visibility, then 1.5.3 directory settings and stage checks. The metadata form uses UTC minutes and accepts RFC3339 submissions for compatibility. The field error test now checks textarea attributes too.
 
 - 01.4 approved — All five findings are closed through af6c613.
   The follow-up review confirmed R4 and R5. Directory rename checks
