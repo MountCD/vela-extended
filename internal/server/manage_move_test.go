@@ -49,8 +49,10 @@ func TestWebRename(t *testing.T) {
 	}{{link.ID, a.Revision}, {a.ID, a.Revision + 1}} {
 		stale := post("a", "draft", tc.id, tc.revision)
 		expectStatus(t, stale, 412)
+		unchanged := post("a", "a", tc.id, tc.revision)
+		expectStatus(t, unchanged, 412)
 		for _, field := range []string{`name="id" value="` + a.ID + `"`, fmt.Sprintf(`name="revision" value="%d"`, a.Revision), `value="a"`} {
-			if !bytes.Contains(stale.body, []byte(field)) {
+			if !bytes.Contains(stale.body, []byte(field)) || !bytes.Contains(unchanged.body, []byte(field)) {
 				t.Errorf("missing %s", field)
 			}
 		}

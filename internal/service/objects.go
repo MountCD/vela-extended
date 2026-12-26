@@ -548,6 +548,15 @@ func (expect Precondition) check(o domain.Object) error {
 	return nil
 }
 
+// CheckObjectPrecondition validates a submitted version without writing an object.
+func (s *Service) CheckObjectPrecondition(ctx context.Context, p Principal, path string, expect Precondition) error {
+	o, err := s.objectFor(ctx, p, api.ScopeRW, path)
+	if err != nil {
+		return err
+	}
+	return expect.check(o)
+}
+
 // PatchObject checks the identity and revision before applying a metadata edit.
 func (s *Service) PatchObject(ctx context.Context, p Principal, rawPath string, patch api.ObjectPatch, expect Precondition) (api.Object, error) {
 	if err := p.require(api.ScopeRW); err != nil {

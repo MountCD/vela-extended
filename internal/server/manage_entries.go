@@ -319,6 +319,9 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 			opts.Expect = service.Precondition{ID: values.Get("id"), Revision: revision}
 		}
 		if source == target {
+			if !recursive {
+				return directory, "", s.svc.CheckObjectPrecondition(ctx, p, source, opts.Expect)
+			}
 			_, err := s.svc.CountSelection(ctx, p, selected)
 			return directory, "", err
 		}
