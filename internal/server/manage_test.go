@@ -193,3 +193,49 @@ func TestWebTrashPagination(t *testing.T) {
 		t.Fatal("wrong last page")
 	}
 }
+
+func TestMetadataRetryPreservesRevision(t *testing.T) {
+	h := managementHarness(t)
+	cookie := h.session(h.ts.AdminKey)
+	original := h.upload("note", "text")
+	const route = "/_vela/metadata"
+	revision := regexp.MustCompile(`name="revision" value="([0-9]+)"`)
+	readRevision := func(page resp) string {
+		t.Helper()
+		match := revision.FindSubmatch(page.body)
+		if len(match) != 2 {
+			t.Fatal("missing revision")
+		}
+		return string(match[1])
+	}
+	form := h.as(cookie, "GET", route+"?path=note")
+	expectStatus(t, form, 200)
+	values := url.Values{
+		"csrf": {manageToken(cookie)}, "apply": {"1"}, "path": {"note"},
+		"revision": {readRevision(form)}, "title": {"Draft"}, "expires_at": {"invalid"},
+	}
+	admin := service.Principal{Scope: api.ScopeAdmin}
+	updated, err := h.ts.Service.Patch(t.Context(), admin, "note", api.ObjectPatch{Title: api.Some("Concurrent edit")}, original.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func() resp {
+		return h.do("POST", route, "", strings.NewReader(values.Encode()), "Cookie", cookie, "Content-Type", "application/x-www-form-urlencoded", "Sec-Fetch-Site", "same-origin")
+	}
+	invalid := post()
+	expectStatus(t, invalid, 422)
+	if !bytes.Contains(invalid.body, []byte(`value="Draft"`)) {
+		t.Fatal("missing draft")
+	}
+	values.Set("revision", readRevision(invalid))
+	values.Set("expires_at", "")
+	stale := post()
+	expectStatus(t, stale, 412)
+	if readRevision(stale) != fmt.Sprint(updated.Revision) || !bytes.Contains(stale.body, []byte(`value="Concurrent edit"`)) {
+		t.Fatal("precondition failure did not show current values")
+	}
+	stored, err := h.ts.Service.Stat(t.Context(), admin, "note")
+	if err != nil || stored.Title != updated.Title || stored.Revision != updated.Revision {
+		t.Fatalf("concurrent edit was lost: %+v, %v", stored, err)
+	}
+}

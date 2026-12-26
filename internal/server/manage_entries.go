@@ -302,13 +302,14 @@ func (s *Server) applyManagement(r *http.Request, p service.Principal, action st
 	return directory, "", err
 }
 
-// applySubmittedFields keeps user input while retaining server-generated hidden values.
+// The revision belongs to the submitted draft. Pairing it with a newly
+// loaded revision would let a retry overwrite a concurrent edit.
 func applySubmittedFields(fields []index.Field, values url.Values) {
 	for i, field := range fields {
-		if field.Type == "hidden" || field.Type == "file" {
+		if field.Type == "file" || (field.Type == "hidden" && field.Name != "revision") {
 			continue
 		}
-		if values.Has(field.Name) || field.Type == "checkbox" {
+		if values.Has(field.Name) || field.Type == "checkbox" || field.Name == "revision" {
 			fields[i].Value = values.Get(field.Name)
 		}
 	}
