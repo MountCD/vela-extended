@@ -21,7 +21,7 @@ entry below. Sessions of the final review end with `done`.
 | 01 plan review | approved | 573e763–18b0268 | [Follow-up](#notes-for-later-stages) |
 | 02.1 Page contract | approved | 5327865–b2d45ac | [Review](../../reviews/02-1.md) |
 | 02.2 Upload queue | approved | 772134a–a73b600, bcf98d5, 49b07cd | [Review](../../reviews/02-2.md) |
-| 02.3 Dropping files and folders | open | | |
+| 02.3 Dropping files and folders | review | 6a07ca6–6a60b73 | |
 | 02.4 Dragging entries | open | | |
 | 02 plan review | open | | |
 | 03.1 Structure, configuration, database | open | | |
@@ -66,6 +66,16 @@ entry below. Sessions of the final review end with `done`.
 None.
 
 ## Notes for later stages
+
+- 02.3: External drags reuse the existing `.drop-target` style. The walker
+  snapshots all browser entries before awaiting any reads. It counts files
+  across the entire drop and sends no files if either limit is exceeded.
+  An unreadable entry supplies the name for a final queue row and is never
+  submitted. The server rejects invalid directory names, including backslashes
+  and control characters. Queue paths are relative to the current directory,
+  including `../` for ancestor targets. The internal drag state belongs to
+  02.4. Passed all 49 browser tests, `make test` with `umask 0022`,
+  `make lint`, and `make check-neutrality`.
 
 - 02.2: The picker and drop handlers share the vela:upload event.
   The queue reads the CSRF field on each attempt. A 413 with a
