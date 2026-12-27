@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/oklog/ulid/v2"
-
 	"go.xchunk.org/vela/internal/auth/model"
 )
 
@@ -98,7 +96,7 @@ func browserName(agent string) string {
 
 func (s *Service) newFullSession(userID, agent string, now time.Time) Session {
 	return Session{
-		ID: strings.ToLower(ulid.Make().String()), UserID: userID, Kind: "full", AMR: "pwd",
+		ID: newID(now), UserID: userID, Kind: "full", AMR: "pwd",
 		UserAgent: agent, AuthTime: now, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(s.lifetime).Truncate(time.Millisecond),
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"net/netip"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/oklog/ulid/v2"
@@ -92,6 +93,10 @@ func (s *Service) List(ctx context.Context) ([]User, error) {
 	return s.repo.List(ctx)
 }
 
+func newID(now time.Time) string {
+	return strings.ToLower(ulid.MustNew(ulid.Timestamp(now), rand.Reader).String())
+}
+
 func randomToken() string {
 	raw := make([]byte, 32)
 	rand.Read(raw)
@@ -110,7 +115,7 @@ func (s *Service) Create(ctx context.Context, username string) (User, string, er
 	}
 	now := s.now().UTC().Truncate(time.Millisecond)
 	expiry := now.Add(24 * time.Hour)
-	user := User{ID: ulid.Make().String(), Username: username, TemporaryExpiresAt: &expiry}
+	user := User{ID: newID(now), Username: username, TemporaryExpiresAt: &expiry}
 	if err := s.repo.InsertUser(ctx, user, hash, now); err != nil {
 		return User{}, "", err
 	}
