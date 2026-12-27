@@ -20,7 +20,7 @@ entry below. Sessions of the final review end with `done`.
 | 01.7 Browser tests and documentation | approved | 97254c7–e21970f | [Review](../../reviews/01-7.md) |
 | 01 plan review | approved | 573e763–18b0268 | [Follow-up](#notes-for-later-stages) |
 | 02.1 Page contract | approved | 5327865–b2d45ac | [Review](../../reviews/02-1.md) |
-| 02.2 Upload queue | approved | 772134a–a73b600, bcf98d5 | [Review](../../reviews/02-2.md) |
+| 02.2 Upload queue | approved | 772134a–a73b600, bcf98d5, 49b07cd | [Review](../../reviews/02-2.md) |
 | 02.3 Dropping files and folders | open | | |
 | 02.4 Dragging entries | open | | |
 | 02 plan review | open | | |
