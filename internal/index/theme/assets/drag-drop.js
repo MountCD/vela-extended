@@ -4,8 +4,13 @@ const ignoredNames = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini'])
 const fileLimit = 1000
 const depthLimit = 32
 const limitNote = 'This folder is too large to upload here: at most 1000 files and 32 levels at once. Use the vela command line for larger trees.'
+const moveType = 'application/x-vela-move'
+const movable = '.entry[data-path]'
+const selection = 'input[name=selected][form=bulk]:checked'
 let highlighted
 let pendingDrops = 0
+let moveSources
+let moveForm
 
 function highlight(target) {
   if (highlighted === target) return
@@ -15,7 +20,59 @@ function highlight(target) {
 }
 
 function external(event) {
-  return event.dataTransfer?.types.includes('Files')
+  return !moveSources && event.dataTransfer?.types.includes('Files')
+}
+
+function internal(event) {
+  return moveSources && event.dataTransfer?.types.includes(moveType)
+}
+
+function markMovable() {
+  if (moveSources) endDrag()
+  for (const row of main.querySelectorAll(movable)) row.draggable = true
+}
+
+function startDrag(event) {
+  const row = event.target
+  if (!(row instanceof Element) || !row.matches(movable) || !main.contains(row) || !event.dataTransfer) return
+  moveSources = row.querySelector(selection) ?
+    Array.from(main.querySelectorAll(selection), box => box.value) : [row.dataset.path]
+  event.dataTransfer.setData(moveType, '1')
+  event.dataTransfer.effectAllowed = 'move'
+}
+
+function endDrag() {
+  moveSources = undefined
+  highlight(null)
+}
+
+function moveTargetAt(element) {
+  const target = element instanceof Element ? element.closest('[data-drop]') : null
+  if (!target || target.dataset.drop === form.dataset.directory) return null
+  if (moveSources.some(path => path.endsWith('/') && target.dataset.drop.startsWith(path))) return null
+  return target
+}
+
+function submitMove(paths, directory) {
+  if (!moveForm) {
+    moveForm = document.createElement('form')
+    moveForm.hidden = true
+    moveForm.method = 'POST'
+    moveForm.action = '/_vela/move'
+    main.append(moveForm)
+  }
+  const fields = [
+    ['csrf', form.elements.csrf.value], ['at', directory], ['directory', directory], ['go', '1'],
+    ...paths.map(path => ['selected', path])
+  ]
+  moveForm.replaceChildren(...fields.map(([name, value]) => {
+    const input = document.createElement('input')
+    input.type = 'hidden'
+    input.name = name
+    input.value = value
+    return input
+  }))
+  moveForm.requestSubmit()
 }
 
 function targetAt(element) {
@@ -84,10 +141,20 @@ async function walkDrop(entries, directory) {
 }
 
 if (main) {
+  markMovable()
+  document.addEventListener('vela:list', markMovable)
+  document.addEventListener('dragstart', startDrag)
   document.addEventListener('vela:before-list-refresh', event => {
     if (pendingDrops) event.preventDefault()
   })
   document.addEventListener('dragover', event => {
+    if (internal(event)) {
+      const target = moveTargetAt(event.target)
+      if (target) event.preventDefault()
+      event.dataTransfer.dropEffect = target ? 'move' : 'none'
+      highlight(target)
+      return
+    }
     if (!external(event)) return
     event.preventDefault()
     const target = targetAt(event.target)
@@ -95,6 +162,14 @@ if (main) {
     highlight(target)
   })
   document.addEventListener('drop', async event => {
+    if (internal(event)) {
+      const target = moveTargetAt(event.target)
+      const paths = moveSources
+      event.preventDefault()
+      endDrag()
+      if (target) submitMove(paths, target.dataset.drop)
+      return
+    }
     if (!external(event)) return
     event.preventDefault()
     highlight(null)
@@ -115,5 +190,5 @@ if (main) {
   window.addEventListener('dragleave', event => {
     if (!event.relatedTarget) highlight(null)
   })
-  document.addEventListener('dragend', () => highlight(null))
+  document.addEventListener('dragend', endDrag)
 }
