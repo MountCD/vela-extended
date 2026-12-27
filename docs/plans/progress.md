@@ -24,7 +24,7 @@ entry below. Sessions of the final review end with `done`.
 | 02.3 Dropping files and folders | open | | |
 | 02.4 Dragging entries | open | | |
 | 02 plan review | open | | |
-| 03.1 Structure, configuration, database | blocked | 710b02d–c3b56f7 | |
+| 03.1 Structure, configuration, database | review | 710b02d–c3b56f7 | |
 | 03.2 Accounts and sessions | open | | |
 | 03.3 Pages for sign-in and setup | open | | |
 | 03.4 OpenID Connect | open | | |
@@ -63,12 +63,7 @@ entry below. Sessions of the final review end with `done`.
 
 ## Blocked
 
-- 03.1 verification: The [stage checks](README.md#checks) require
-  `make test-oidc` from the start of Plan 03, but the target and OIDC
-  container suite are introduced in [task 3.5.3](03-vela-auth-server.md#task-353-image-and-local-stand).
-  At this stage Make reports that there is no rule for the target. The
-  owner can defer this check to 3.5.3 or amend the plan to define an earlier
-  scoped integration check.
+None.
 
 ## Notes for later stages
 
@@ -83,7 +78,8 @@ Newest first: `stage — note`.
   revocation, exact cleanup boundaries, and opening the database from
   a second process. Passed `make test` with `umask 0022`, `make lint`,
   `make check-neutrality`, `go build ./...`, `go vet ./...` and
-  `make build-auth`.
+  `make build-auth`. The owner confirmed that the OIDC integration check
+  becomes mandatory when task 03.5.3 introduces it.
 
 - 01 plan review approved — Follow-up closed P01-R1 through P01-R4 in
   12d6a29, 279c08c, 247fd69 and 05df48d. Browser regressions in 18b0268
