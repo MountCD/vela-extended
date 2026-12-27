@@ -1,6 +1,7 @@
 # Plan 02 review
 
-Verdict: changes required on `0367638..87bd480`.
+Verdict: approved through `14527fd`. The initial review of
+`0367638..87bd480` found the issues below.
 
 Independent reviewer: GPT-6.3 Astra, medium effort.
 
@@ -39,4 +40,5 @@ verified the successful move afterward. The live bulk form receives the
 renewed token when the corresponding list has been fetched and is ready to
 replace the old one. Each targeted Firefox case passed three times. All
 62 Chromium tests, `make test` with `umask 0022`, `make lint` and
-`make check-neutrality` passed. The follow-up is ready for a second review.
+`make check-neutrality` passed. The independent reviewer verified the three
+fixes and found no remaining actionable issue in the follow-up.
