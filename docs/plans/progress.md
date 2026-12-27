@@ -19,7 +19,7 @@ entry below. Sessions of the final review end with `done`.
 | 01.6 Selection and trash | approved | 24ce03b–6d1167f, eed39c8, a33e86f | [Review](../../reviews/01-6.md) |
 | 01.7 Browser tests and documentation | approved | 97254c7–e21970f | [Review](../../reviews/01-7.md) |
 | 01 plan review | approved | 573e763–18b0268 | [Follow-up](#notes-for-later-stages) |
-| 02.1 Page contract | open | | |
+| 02.1 Page contract | review | 5327865–b2d45ac | |
 | 02.2 Upload queue | open | | |
 | 02.3 Dropping files and folders | open | | |
 | 02.4 Dragging entries | open | | |
@@ -66,6 +66,16 @@ entry below. Sessions of the final review end with `done`.
 None.
 
 ## Notes for later stages
+
+- 02.1: The current directory is a breadcrumb link, so it carries
+  data-drop when writable. ParentPrefix supplies the unescaped target
+  even for virtual directories. The template loads each module with
+  its own asset hash. The old drag-drop.js sketch was removed early
+  because its imports bypassed those hashes and its target lookup
+  depended on data-prefix. Stage 02.3 starts with an empty module.
+  Stage 02.2 must initialize upload.js directly. The selection module
+  reads the current boxes on every change and vela:list. Passed make
+  test, make lint, make check-neutrality and all 27 browser tests.
 
 Newest first: `stage — note`.
 
