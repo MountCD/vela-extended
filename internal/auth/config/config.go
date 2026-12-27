@@ -112,7 +112,7 @@ func Load(fs *pflag.FlagSet, lookup func(string) (string, bool)) (*Config, error
 	}
 	if issuer != nil && client != nil {
 		c.Issuer, c.ClientURL = issuer.String(), client.String()
-		if strings.EqualFold(strings.TrimSuffix(issuer.Hostname(), "."), strings.TrimSuffix(client.Hostname(), ".")) {
+		if canonicalHost(issuer.Hostname()) == canonicalHost(client.Hostname()) {
 			add("CLIENT_URL", "must use a different host from the issuer")
 		}
 		c.RedirectURI = c.ClientURL + "/_vela/auth/callback"
@@ -161,6 +161,11 @@ func parseOrigin(value string, insecure bool) (*url.URL, error) {
 		u.ForceQuery || strings.ContainsAny(value, "?#") || strings.HasSuffix(u.Host, ":") {
 		return nil, errors.New("must be a bare origin without credentials, path, query or fragment")
 	}
+	if port := u.Port(); port != "" {
+		if number, err := strconv.ParseUint(port, 10, 16); err != nil || number == 0 {
+			return nil, errors.New("origin port must be between 1 and 65535")
+		}
+	}
 	if !insecure {
 		if u.Scheme != "https" {
 			return nil, errors.New("must use https")
@@ -174,6 +179,13 @@ func parseOrigin(value string, insecure bool) (*url.URL, error) {
 		return nil, errors.New("in insecure mode must use http on a loopback host")
 	}
 	return u, nil
+}
+
+func canonicalHost(host string) string {
+	if address, err := netip.ParseAddr(host); err == nil {
+		return address.Unmap().String()
+	}
+	return strings.ToLower(strings.TrimSuffix(host, "."))
 }
 
 // Keep address and CIDR handling consistent with the file server.
