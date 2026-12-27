@@ -72,11 +72,12 @@ type ErrThrottled struct{ RetryAfter time.Duration }
 
 func (e ErrThrottled) Error() string { return "Too many failed attempts. Try again later." }
 
-func (s *Service) allowPassword(ip netip.Addr, username string) error {
-	if wait, ok := s.limiter.Allow(ip, username); !ok {
-		return ErrThrottled{RetryAfter: wait}
+func (s *Service) reservePassword(ip netip.Addr, username string) (func(bool), error) {
+	finish, wait := s.limiter.Reserve(ip, username)
+	if finish == nil {
+		return nil, ErrThrottled{RetryAfter: wait}
 	}
-	return nil
+	return finish, nil
 }
 
 var validUsername = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)

@@ -11,8 +11,9 @@ const bucketCapacity = 10
 const bucketLimit = 10000
 
 type bucket struct {
-	credit  time.Duration
-	updated time.Time
+	credit   time.Duration
+	updated  time.Time
+	reserved int
 }
 
 type buckets[K comparable] struct {
@@ -29,34 +30,71 @@ func (b buckets[K]) wait(key K, now time.Time) time.Duration {
 	if !exists {
 		return 0
 	}
-	return max(0, b.interval-b.credit(entry, now))
+	if entry.reserved == bucketCapacity {
+		return b.interval
+	}
+	return max(0, time.Duration(entry.reserved+1)*b.interval-b.credit(entry, now))
+}
+
+func (b buckets[K]) makeRoom(key K, now time.Time) bool {
+	if _, exists := b.entries[key]; exists || len(b.entries) < bucketLimit {
+		return true
+	}
+	var fullest K
+	best := time.Duration(-1)
+	for candidate, value := range b.entries {
+		if value.reserved != 0 {
+			continue
+		}
+		available := b.credit(value, now)
+		if available > best {
+			fullest, best = candidate, available
+		}
+		if best == bucketCapacity*b.interval {
+			break
+		}
+	}
+	if best < 0 {
+		return false
+	}
+	delete(b.entries, fullest)
+	return true
+}
+
+func (b buckets[K]) reserve(key K, now time.Time) {
+	entry, exists := b.entries[key]
+	if !exists {
+		entry = bucket{credit: bucketCapacity * b.interval, updated: now}
+	}
+	entry.reserved++
+	b.entries[key] = entry
+}
+
+func (b buckets[K]) settle(key K, now time.Time, failed bool) {
+	entry := b.entries[key]
+	entry.reserved--
+	if failed {
+		entry.credit = max(0, b.credit(entry, now)-b.interval)
+		entry.updated = now
+	}
+	if entry.reserved == 0 && b.credit(entry, now) == bucketCapacity*b.interval {
+		delete(b.entries, key)
+	} else {
+		b.entries[key] = entry
+	}
 }
 
 func (b buckets[K]) fail(key K, now time.Time) {
-	entry, exists := b.entries[key]
-	credit := bucketCapacity * b.interval
-	if exists {
-		credit = b.credit(entry, now)
-	} else if len(b.entries) >= bucketLimit {
-		var fullest K
-		best := time.Duration(-1)
-		for candidate, value := range b.entries {
-			available := b.credit(value, now)
-			if available > best {
-				fullest, best = candidate, available
-			}
-			if best == bucketCapacity*b.interval {
-				break
-			}
-		}
-		delete(b.entries, fullest)
+	if !b.makeRoom(key, now) {
+		return
 	}
-	b.entries[key] = bucket{credit: max(0, credit-b.interval), updated: now}
+	b.reserve(key, now)
+	b.settle(key, now, true)
 }
 
 func (b buckets[K]) sweep(now time.Time) {
 	for key, entry := range b.entries {
-		if b.credit(entry, now) == bucketCapacity*b.interval {
+		if entry.reserved == 0 && b.credit(entry, now) == bucketCapacity*b.interval {
 			delete(b.entries, key)
 		}
 	}
@@ -119,4 +157,43 @@ func (l *Limiter) Fail(ip netip.Addr, username string) {
 	if username != "" {
 		l.names.fail(strings.ToLower(username), now)
 	}
+}
+
+// Reserve admits a check against both buckets in one operation. The returned
+// callback must be called on every exit. Only failed checks consume credit.
+func (l *Limiter) Reserve(ip netip.Addr, username string) (finish func(failed bool), retry time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	ip, username = addressKey(ip), strings.ToLower(username)
+	now := l.now()
+	l.sweep(now)
+	retry = l.ips.wait(ip, now)
+	if username != "" {
+		retry = max(retry, l.names.wait(username, now))
+	}
+	if retry > 0 {
+		return nil, retry
+	}
+	if !l.ips.makeRoom(ip, now) {
+		return nil, l.ips.interval
+	}
+	if username != "" && !l.names.makeRoom(username, now) {
+		return nil, l.names.interval
+	}
+	l.ips.reserve(ip, now)
+	if username != "" {
+		l.names.reserve(username, now)
+	}
+	var once sync.Once
+	return func(failed bool) {
+		once.Do(func() {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			now := l.now()
+			l.ips.settle(ip, now, failed)
+			if username != "" {
+				l.names.settle(username, now, failed)
+			}
+		})
+	}, 0
 }

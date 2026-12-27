@@ -33,9 +33,11 @@ func (s *Service) SignIn(ctx context.Context, in SignInInput) (Session, string, 
 	if !validUsername.MatchString(username) {
 		username = ""
 	}
-	if err := s.allowPassword(in.IP, username); err != nil {
+	finish, err := s.reservePassword(in.IP, username)
+	if err != nil {
 		return Session{}, "", err
 	}
+	defer finish(false)
 	var credentials model.Credentials
 	if username != "" {
 		var err error
@@ -54,7 +56,7 @@ func (s *Service) SignIn(ctx context.Context, in SignInInput) (Session, string, 
 		return Session{}, "", err
 	}
 	if !ok || user.ID == "" {
-		s.limiter.Fail(in.IP, username)
+		finish(true)
 		return Session{}, "", ErrInvalidCredentials
 	}
 	var replacement string
@@ -83,7 +85,7 @@ func (s *Service) SignIn(ctx context.Context, in SignInInput) (Session, string, 
 	})
 	if err != nil {
 		if errors.Is(err, ErrInvalidCredentials) {
-			s.limiter.Fail(in.IP, username)
+			finish(true)
 		}
 		return Session{}, "", err
 	}

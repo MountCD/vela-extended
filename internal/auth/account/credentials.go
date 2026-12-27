@@ -62,15 +62,17 @@ func (s *Service) reenterPassword(ctx context.Context, tokenHash []byte, passwor
 		return model.Credentials{}, err
 	}
 	username := expected.User.Username
-	if err = s.allowPassword(ip, username); err != nil {
+	finish, err := s.reservePassword(ip, username)
+	if err != nil {
 		return model.Credentials{}, err
 	}
+	defer finish(false)
 	ok, _, err := (Hasher{}).Verify(ctx, password, expected.PasswordHash)
 	if err != nil {
 		return model.Credentials{}, err
 	}
 	if !ok {
-		s.limiter.Fail(ip, username)
+		finish(true)
 		return model.Credentials{}, ErrInvalidCredentials
 	}
 	return expected, nil

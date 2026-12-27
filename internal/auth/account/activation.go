@@ -32,9 +32,11 @@ func (s *Service) FinishSetup(ctx context.Context, token string, in SetupInput) 
 	if err = checkConfirmed(in.Password, in.ConfirmPassword, username); err != nil {
 		return Session{}, "", err
 	}
-	if err = s.allowPassword(in.IP, previous.User.Username); err != nil {
+	finish, err := s.reservePassword(in.IP, previous.User.Username)
+	if err != nil {
 		return Session{}, "", err
 	}
+	defer finish(false)
 	same, _, err := (Hasher{}).Verify(ctx, in.Password, previous.PasswordHash)
 	if err != nil {
 		return Session{}, "", err
