@@ -174,6 +174,7 @@ These exist in the default theme. Extend them; do not build parallels.
 | Toolbar | `.toolbar` | Page actions that wrap on narrow screens |
 | Tables | `.table` | Records stack below 640 px |
 | Upload | `.form` | Native file input and submit button |
+| Upload queue | `.upload` | One surface with hairlines. Each row shows the path, progress, state and an available action. Rows stack below 640 px. No animation |
 | Destination picker | `.picker` | Directory rows and breadcrumbs submit the current selection |
 
 ## 5. Management components
@@ -273,8 +274,10 @@ right, and actions come last. Files always use the entry list.
 
 ### Upload and progress: `.upload`
 
-A native file input and a button in a form. JavaScript MAY add a drop area over
-the list, several files and per-file progress. Progress uses `progress`, and
+The upload link opens the native form without scripts or with a modifier key.
+An ordinary click opens the multi-file picker. The queue appears below the
+toolbar on first use. Cancel and Retry are native buttons named for the file.
+The status line announces outcomes once per file. Progress uses `progress`, and
 capacity uses `meter`, each with its value in text. Both take the value as an
 attribute, which avoids the inline styles that the CSP blocks.
 
