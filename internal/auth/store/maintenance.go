@@ -2,10 +2,8 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -18,8 +16,7 @@ func Backup(ctx context.Context, source, destination string) error {
 	if err != nil {
 		return fmt.Errorf("resolve auth backup source: %w", err)
 	}
-	dsn := url.URL{Scheme: "file", Path: absolute, RawQuery: "mode=ro&_pragma=busy_timeout(5000)"}
-	db, err := sql.Open("sqlite", dsn.String())
+	db, err := openSQLite(absolute, "mode=ro")
 	if err != nil {
 		return fmt.Errorf("open auth backup source: %w", err)
 	}

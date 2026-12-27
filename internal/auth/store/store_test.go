@@ -28,11 +28,40 @@ func openTestStore(t *testing.T) (*Store, string) {
 
 func TestAuthPragmasAndModes(t *testing.T) {
 	db, path := openTestStore(t)
+	assertConnectionPragmas(t, db.db)
+	if runtime.GOOS != "windows" {
+		for name, mode := range map[string]os.FileMode{path: 0600, filepath.Dir(path): 0700} {
+			info, err := os.Stat(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode().Perm() != mode {
+				t.Errorf("%s mode = %o, want %o", name, info.Mode().Perm(), mode)
+			}
+		}
+	}
+}
+
+func TestBackupSourcePragmas(t *testing.T) {
+	_, path := openTestStore(t)
+	source, err := openSQLite(path, "mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = source.Close() })
+	assertConnectionPragmas(t, source)
+	if _, err := source.ExecContext(t.Context(), "INSERT INTO settings (name, value) VALUES ('probe', X'01')"); err == nil {
+		t.Fatal("backup source accepted a write")
+	}
+}
+
+func assertConnectionPragmas(t *testing.T, db *sql.DB) {
+	t.Helper()
 	// Force the pool to close the connection. Check the newly opened
 	// connection independently on each pass.
-	db.db.SetMaxIdleConns(0)
+	db.SetMaxIdleConns(0)
 	for range 2 {
-		conn, err := db.db.Conn(t.Context())
+		conn, err := db.Conn(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -48,19 +77,8 @@ func TestAuthPragmasAndModes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if db.db.Stats().MaxIdleClosed < 2 || db.db.Stats().MaxOpenConnections != 1 {
+	if db.Stats().MaxIdleClosed < 2 || db.Stats().MaxOpenConnections != 1 {
 		t.Fatal("did not check reopened connections in a single-connection pool")
-	}
-	if runtime.GOOS != "windows" {
-		for name, mode := range map[string]os.FileMode{path: 0600, filepath.Dir(path): 0700} {
-			info, err := os.Stat(name)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if info.Mode().Perm() != mode {
-				t.Errorf("%s mode = %o, want %o", name, info.Mode().Perm(), mode)
-			}
-		}
 	}
 }
 

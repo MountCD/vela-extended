@@ -55,21 +55,27 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err := errors.Join(file.Chmod(0600), file.Close()); err != nil {
 		return nil, fmt.Errorf("protect auth database: %w", err)
 	}
-	dsn := url.URL{
-		Scheme: "file", Path: absolute,
-		RawQuery: "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_txlock=immediate",
-	}
-	db, err := sql.Open("sqlite", dsn.String())
+	db, err := openSQLite(absolute, "_pragma=journal_mode(WAL)&_txlock=immediate")
 	if err != nil {
 		return nil, fmt.Errorf("open auth store: %w", err)
 	}
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
 	if err := migrate(ctx, db); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 	return &Store{db: db}, nil
+}
+
+func openSQLite(path, options string) (*sql.DB, error) {
+	const pragmas = "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=synchronous(FULL)"
+	dsn := url.URL{Scheme: "file", Path: path, RawQuery: pragmas + "&" + options}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	return db, nil
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {
