@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
+	"time"
 
 	"go.xchunk.org/vela/internal/auth/model"
 )
@@ -31,10 +34,42 @@ func (s *Store) AuthRequestByID(ctx context.Context, id string) (model.AuthReque
 		&request.ID, &request.BindingHash, &request.ClientID, &request.RedirectURI, &request.Scopes, &request.State,
 		&request.Nonce, &request.CodeChallenge, &request.ForceLogin, &request.SessionID, &request.CodeHash,
 		&request.CodeExpiresAt, &request.CodeUsedAt, &request.CreatedAt, &request.ExpiresAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.AuthRequest{}, fmt.Errorf("%w: %w", model.ErrExpiredRequest, err)
+	}
 	if err != nil {
 		return model.AuthRequest{}, fmt.Errorf("read authorization request: %w", err)
 	}
 	return request, nil
+}
+
+// CompleteAuthRequest consumes the pending state only for a live full session.
+func (s *Store) CompleteAuthRequest(ctx context.Context, id, sessionID string, clock func() time.Time, idle time.Duration) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin authorization completion: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := clock()
+	result, err := tx.ExecContext(ctx, `UPDATE auth_requests SET session_id=?
+ WHERE id=? AND session_id IS NULL AND code_used_at IS NULL AND expires_at>?
+ AND EXISTS (SELECT 1 FROM sessions JOIN users ON users.id=sessions.user_id
+ WHERE sessions.id=? AND sessions.kind='full' AND `+validSession+`)`,
+		sessionID, id, now.UnixMilli(), sessionID, now.UnixMilli(), now.Add(-idle).UnixMilli(), now.UnixMilli())
+	if err != nil {
+		return fmt.Errorf("complete authorization request: %w", err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count completed authorization requests: %w", err)
+	}
+	if n != 1 {
+		return model.ErrExpiredRequest
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("commit authorization completion: %w", err)
+	}
+	return nil
 }
 
 // CreateAccessToken inserts an access token for an existing session.

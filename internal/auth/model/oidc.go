@@ -1,5 +1,7 @@
 package model
 
+import "errors"
+
 // AuthRequest is a persisted authorization request. Timestamps are Unix milliseconds.
 type AuthRequest struct {
 	ID, ClientID, RedirectURI, Scopes, State, Nonce, CodeChallenge string
@@ -23,3 +25,6 @@ type SigningKey struct {
 	CreatedAt int64
 	RetiredAt *int64
 }
+
+// ErrExpiredRequest indicates an unavailable browser authorization request.
+var ErrExpiredRequest = errors.New("authorization request unavailable")
