@@ -71,7 +71,10 @@ func (s *Service) Create(ctx context.Context, username string) (User, string, er
 		return User{}, "", ErrInvalidUsername
 	}
 	password := randomToken()
-	hash := newPasswordHash(password)
+	hash, err := (Hasher{}).Hash(ctx, password)
+	if err != nil {
+		return User{}, "", err
+	}
 	now := s.now().UTC().Truncate(time.Millisecond)
 	expiry := now.Add(24 * time.Hour)
 	user := User{ID: ulid.Make().String(), Username: username, TemporaryExpiresAt: &expiry}
@@ -90,7 +93,11 @@ func (s *Service) verifyPassword(ctx context.Context, username, password string)
 		return model.Credentials{}, err
 	}
 	user := credential.User
-	if !checkPassword(password, credential.PasswordHash) || user.Disabled ||
+	matches, _, err := (Hasher{}).Verify(ctx, password, credential.PasswordHash)
+	if err != nil {
+		return model.Credentials{}, err
+	}
+	if !matches || user.Disabled ||
 		(user.TemporaryExpiresAt != nil && s.now().UnixMilli() >= user.TemporaryExpiresAt.UnixMilli()) {
 		return model.Credentials{}, model.ErrInvalidCredentials
 	}

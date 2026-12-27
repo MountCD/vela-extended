@@ -74,7 +74,10 @@ func (s *Service) SetDisabled(ctx context.Context, username string, disabled boo
 // ResetPassword invalidates the old password and all sessions atomically.
 func (s *Service) ResetPassword(ctx context.Context, username string) (User, string, error) {
 	password := randomToken()
-	hash := newPasswordHash(password)
+	hash, err := (Hasher{}).Hash(ctx, password)
+	if err != nil {
+		return User{}, "", err
+	}
 	change := model.AccountChange{Password: &model.TemporaryPassword{
 		PasswordHash: hash, ExpiresAt: s.now().Add(24 * time.Hour),
 	}}

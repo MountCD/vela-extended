@@ -14,7 +14,7 @@ func TestAuthBoundaries(t *testing.T) {
 		auth + "config":           {module + "/api", "github.com/spf13/pflag"},
 		auth + "store":            {auth + "model", "modernc.org/sqlite"},
 		auth + "model":            {},
-		auth + "account":          {auth + "model", "github.com/oklog/ulid/v2", "golang.org/x/crypto"},
+		auth + "account":          {auth + "model", "github.com/oklog/ulid/v2", "golang.org/x/crypto", "golang.org/x/text/unicode/norm"},
 		auth + "provider":         {auth + "model", auth + "account", "github.com/zitadel/oidc/v3"},
 		auth + "web":              {auth + "account", module + "/internal/index"},
 		auth + "adminsock":        {auth + "account"},

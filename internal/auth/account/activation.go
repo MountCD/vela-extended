@@ -20,8 +20,16 @@ func (s *Service) Activate(ctx context.Context, token, username, password string
 	if err != nil {
 		return err
 	}
-	if checkPassword(password, previous.PasswordHash) {
+	same, _, err := (Hasher{}).Verify(ctx, password, previous.PasswordHash)
+	if err != nil {
+		return err
+	}
+	if same {
 		return errors.New("choose a different password")
 	}
-	return s.repo.Activate(ctx, previous.User.ID, username, tokenHash, newPasswordHash(password), s.now)
+	hash, err := (Hasher{}).Hash(ctx, password)
+	if err != nil {
+		return err
+	}
+	return s.repo.Activate(ctx, previous.User.ID, username, tokenHash, hash, s.now)
 }
