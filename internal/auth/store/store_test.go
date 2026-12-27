@@ -106,6 +106,25 @@ func TestAuthRefusesDraftSchema(t *testing.T) {
 	}
 }
 
+func TestSnapshotUsesLiteralDestination(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot create the literal :memory: filename")
+	}
+	db, _ := openTestStore(t)
+	t.Chdir(t.TempDir())
+	const destination = ":memory:"
+	if err := db.Snapshot(t.Context(), destination); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() == 0 {
+		t.Fatal("snapshot file is empty")
+	}
+}
+
 func TestAuthRefusesNewerSchema(t *testing.T) {
 	db, path := openTestStore(t)
 	execSQL(t, db, "PRAGMA user_version=999")

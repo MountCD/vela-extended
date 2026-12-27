@@ -42,16 +42,21 @@ func (s *Store) Ping(ctx context.Context) error {
 
 // Snapshot makes a private backup without overwriting an existing destination.
 func (s *Store) Snapshot(ctx context.Context, dst string) error {
-	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600) // #nosec G304 -- operator-chosen backup path
+	// SQLite interprets some relative names as URIs or special databases.
+	absolute, err := filepath.Abs(dst)
+	if err != nil {
+		return fmt.Errorf("resolve auth snapshot path: %w", err)
+	}
+	f, err := os.OpenFile(absolute, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600) // #nosec G304 G703 -- operator-chosen backup path
 	if err != nil {
 		return fmt.Errorf("create auth snapshot: %w", err)
 	}
 	if err := errors.Join(f.Chmod(0600), f.Close()); err != nil {
-		_ = os.Remove(dst)
+		_ = os.Remove(absolute)
 		return fmt.Errorf("protect auth snapshot: %w", err)
 	}
-	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", dst); err != nil {
-		_ = os.Remove(dst)
+	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", absolute); err != nil {
+		_ = os.Remove(absolute)
 		return fmt.Errorf("snapshot auth database: %w", err)
 	}
 	return nil
