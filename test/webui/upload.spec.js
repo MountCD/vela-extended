@@ -41,6 +41,8 @@ test('picker uploads two files and displays names as text', async ({ page, velad
   await expect(page.locator('.upload b')).toHaveCount(0);
   await expect(row(page, '<b>two<b>')).toBeVisible();
   await expect(page.locator('.upload progress[value="100"]')).toHaveCount(2);
+  await expect(page.locator('[data-path="picker-upload/one"]')).toBeVisible();
+  await expect(page.locator('[data-path="picker-upload/<b>two<b>"]')).toBeVisible();
 });
 
 test('three slots and a canceled waiting file retries last', async ({ page, velad }) => {
@@ -142,4 +144,68 @@ test('sending all bytes removes cancel before the server replies', async ({ page
   await expect(row(page, 'note').locator('button')).toHaveCount(0);
   requests[0].release();
   await expect(row(page, 'note')).toContainText('Uploaded');
+});
+
+test('refreshes the list in place and keeps a failed row', async ({ page, velad }) => {
+  await openFolder(page, velad, 'refresh');
+  await page.evaluate(() => {
+    document.body.dataset.loaded = 'yes';
+    document.body.style.minHeight = '300vh';
+  });
+  const requests = await holdUploads(page);
+  await pick(page, ['existing', 'added']);
+  await expect.poll(() => requests.length).toBe(2);
+  await page.evaluate(() => scrollTo(0, 350));
+  const position = await page.evaluate(() => scrollY);
+  expect(position).toBeGreaterThan(0);
+  for (const request of requests) request.release();
+  await expect(page.locator('[data-path="refresh/added"]')).toBeVisible();
+  await expect(row(page, 'existing')).toContainText('A file with this name already exists.');
+  await expect(page.locator('body')).toHaveAttribute('data-loaded', 'yes');
+  expect(await page.evaluate(() => scrollY)).toBe(position);
+});
+
+test('the first upload redirects a virtual directory to its plain URL', async ({ page, velad }) => {
+  await openFolder(page, velad, 'virtual-upload');
+  await page.goto(velad.url + '/_vela/directory?path=virtual-upload%2Fempty%2F');
+  await pick(page, ['first']);
+  await expect(page).toHaveURL(velad.url + '/virtual-upload/empty/');
+  await expect(page.locator('[data-path="virtual-upload/empty/first"]')).toBeVisible();
+});
+
+test('a failed refresh offers a link', async ({ page, velad }) => {
+  await openFolder(page, velad, 'refresh-failure');
+  await page.route('**/refresh-failure/', route => route.abort());
+  await pick(page, ['added']);
+  await expect(page.getByRole('link', { name: 'Refresh list' })).toHaveAttribute('href', /refresh-failure\/$/);
+});
+
+test('leaving during an upload prompts only while busy', async ({ page, velad }) => {
+  await openFolder(page, velad, 'leaving');
+  const requests = await holdUploads(page);
+  await pick(page, ['note']);
+  await expect.poll(() => requests.length).toBe(1);
+  const dialogs = [];
+  page.on('dialog', async dialog => {
+    dialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
+  await page.evaluate(() => location.assign('/'));
+  await expect.poll(() => dialogs.length).toBe(1);
+  expect(dialogs).toEqual(['beforeunload']);
+  requests[0].release();
+  await expect(page.locator('[data-path="leaving/note"]')).toBeVisible();
+  await page.goto(velad.url + '/');
+  expect(dialogs).toHaveLength(1);
+});
+
+test('a partial upload into a virtual directory keeps the error and removes the empty notice', async ({ page, velad }) => {
+  await openFolder(page, velad, 'partial');
+  await page.goto(velad.url + '/_vela/directory?path=partial%2Fempty%2F');
+  const url = page.url();
+  await pick(page, ['first', 'first']);
+  await expect(page.locator('[data-path="partial/empty/first"]')).toBeVisible();
+  await expect(page.locator('.upload')).toContainText('A file with this name already exists.');
+  await expect(page.locator('main > .empty')).toHaveCount(0);
+  await expect(page).toHaveURL(url);
 });

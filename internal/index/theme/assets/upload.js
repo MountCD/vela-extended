@@ -7,6 +7,56 @@ let running = 0
 let paused = false
 let panel
 let summary
+let dirty = false
+let refreshing = false
+
+function confirmLeave(event) {
+  event.preventDefault()
+  event.returnValue = true
+}
+
+async function refresh() {
+  if (refreshing || !dirty) return
+  refreshing = true
+  dirty = false
+  const selector = 'main > .entries, main > .empty'
+  try {
+    const response = await fetch(location.pathname + location.search, { credentials: 'same-origin' })
+    if (!response.ok) throw new Error()
+    const html = new DOMParser().parseFromString(await response.text(), 'text/html')
+    const list = html.querySelector(selector)
+    const current = document.querySelector(selector)
+    if (!list || !current) throw new Error()
+    if (running || queue.length || dirty) {
+      dirty = true
+      return
+    }
+    if (response.redirected && !panel.querySelector('div:not([data-success])')) {
+      location.replace(response.url)
+      return
+    }
+    const { scrollX, scrollY } = window
+    // An empty folder can have both a parent row and an empty notice.
+    const notice = list.matches('.entries') && list.nextElementSibling?.matches('.empty') && list.nextElementSibling
+    const staleNotice = current.matches('.entries') && current.nextElementSibling?.matches('.empty')
+    if (staleNotice) current.nextElementSibling.remove()
+    current.replaceWith(list)
+    if (notice) list.after(notice)
+    window.scrollTo(scrollX, scrollY)
+    document.dispatchEvent(new CustomEvent('vela:list'))
+    panel.querySelector('a')?.remove()
+  } catch {
+    if (!panel.querySelector('a')) {
+      const link = document.createElement('a')
+      link.href = location.href
+      link.textContent = 'Refresh list'
+      panel.append(link)
+    }
+  } finally {
+    refreshing = false
+    if (!running && !queue.length && dirty) refresh()
+  }
+}
 
 function formatSize(bytes) {
   if (bytes < 1024) return bytes + ' B'
@@ -41,6 +91,7 @@ function transition(item, state, text) {
   if (active(previous) && !active(state)) running--
   if (!active(previous) && active(state)) running++
   item.state = state
+  item.row.toggleAttribute('data-success', state === 'done')
   if (!previous) {
     const name = document.createElement('span')
     name.textContent = item.path
@@ -60,6 +111,7 @@ function transition(item, state, text) {
   item.button.textContent = cancel ? 'Cancel' : 'Retry'
   item.button.setAttribute('aria-label', item.button.textContent + ' ' + item.file.name)
   if (state === 'done' || state === 'failed' || state === 'canceled') {
+    dirty = true
     summary.textContent = item.path + ': ' + text
     startNext()
   }
@@ -67,6 +119,10 @@ function transition(item, state, text) {
 
 function startNext() {
   while (!paused && running < 3 && queue.length) start(queue.shift())
+  if (!running && !queue.length) {
+    window.removeEventListener('beforeunload', confirmLeave)
+    refresh()
+  }
 }
 
 function finish(item, request) {
@@ -128,6 +184,7 @@ function action(item) {
 }
 
 function enqueue(item) {
+  window.addEventListener('beforeunload', confirmLeave)
   transition(item, 'waiting', 'Waiting')
   queue.push(item)
 }
