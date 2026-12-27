@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.xchunk.org/vela/internal/auth"
+	"go.xchunk.org/vela/internal/auth/adminclient"
 )
 
 func newUserCommand(env Env) *cobra.Command {
@@ -30,12 +30,12 @@ func newUserCommand(env Env) *cobra.Command {
 				if len(args) > 0 {
 					name = args[0]
 				}
-				result, err := auth.Admin(cmd.Context(), socket, operation, name)
+				result, err := adminclient.Admin(cmd.Context(), socket, operation, name)
 				if err != nil {
 					return fmt.Errorf("%s account: %w", operation, err)
 				}
 				if result.User != nil {
-					result.Users = []auth.User{*result.User}
+					result.Users = []adminclient.User{*result.User}
 				}
 				for _, user := range result.Users {
 					status := "active"

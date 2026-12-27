@@ -1,5 +1,5 @@
-// Package auth owns Vela Auth accounts and sessions in a separate SQLite database.
-package auth
+// Package store owns Vela Auth accounts and sessions in a separate SQLite database.
+package store
 
 import (
 	"context"
@@ -9,15 +9,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"time"
 
 	_ "modernc.org/sqlite"
 )
 
 // Store holds the identity database. It is independent of the file store.
 type Store struct {
-	db  *sql.DB
-	now func() time.Time
+	db *sql.DB
 }
 
 // Open creates or opens a private identity database.
@@ -53,7 +51,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{db: db, now: time.Now}, nil
+	return &Store{db: db}, nil
 }
 
 func initialize(ctx context.Context, db *sql.DB) error {
