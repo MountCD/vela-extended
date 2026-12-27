@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+
+	"go.xchunk.org/vela/internal/auth/account"
 )
 
 // Options configures browser pages with validated origins and proxy settings.
@@ -19,18 +21,20 @@ type Options struct {
 }
 
 type server struct {
-	options Options
-	logger  *slog.Logger
-	pages   *template.Template
-	assets  map[string]asset
-	ping    func(context.Context) error
+	options  Options
+	accounts *account.Service
+	requests *account.AuthRequests
+	logger   *slog.Logger
+	pages    *template.Template
+	assets   map[string]asset
+	ping     func(context.Context) error
 }
 
 //go:embed templates/*.html
 var templates embed.FS
 
 // New loads the built-in theme and constructs the account browser routes.
-func New(opts Options, logger *slog.Logger, ping func(context.Context) error) (http.Handler, error) {
+func New(opts Options, accounts *account.Service, requests *account.AuthRequests, logger *slog.Logger, ping func(context.Context) error) (http.Handler, error) {
 	pages, err := template.ParseFS(templates, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("load account pages: %w", err)
@@ -39,7 +43,7 @@ func New(opts Options, logger *slog.Logger, ping func(context.Context) error) (h
 	if err != nil {
 		return nil, err
 	}
-	s := &server{options: opts, logger: logger, pages: pages, assets: assets, ping: ping}
+	s := &server{options: opts, accounts: accounts, requests: requests, logger: logger, pages: pages, assets: assets, ping: ping}
 	return http.HandlerFunc(s.serve), nil
 }
 
@@ -58,6 +62,10 @@ func (s *server) render(w http.ResponseWriter, status int, data page) {
 
 func (s *server) errorPage(w http.ResponseWriter, status int, title, message string) {
 	s.render(w, status, page{Title: title, Message: message, ContinueURL: s.options.ClientURL + "/_vela/auth/login"})
+}
+
+func (s *server) expired(w http.ResponseWriter) {
+	s.errorPage(w, http.StatusBadRequest, "This sign-in has expired", "Start again from Vela.")
 }
 
 func (s *server) health(w http.ResponseWriter, r *http.Request) {

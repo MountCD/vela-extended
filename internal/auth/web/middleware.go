@@ -98,13 +98,25 @@ func (s *server) serve(raw http.ResponseWriter, r *http.Request) {
 			"duration", time.Since(start), "ip", ip.String(), "request_id", id)
 	}()
 	switch r.URL.Path {
-	case "/healthz", "/assets/style.css", "/assets/favicon.svg":
+	case "/login", "/setup":
+		route = r.URL.Path
+		switch r.Method {
+		case http.MethodGet, http.MethodHead:
+			s.form(w, r, ip, false)
+		case http.MethodPost:
+			s.form(w, r, ip, true)
+		default:
+			s.methodNotAllowed(w, "GET, HEAD, POST")
+		}
+	case "/account", "/healthz", "/assets/style.css", "/assets/favicon.svg":
 		route = r.URL.Path
 		if method != http.MethodGet && method != http.MethodHead {
 			s.methodNotAllowed(w, "GET, HEAD")
 			return
 		}
 		switch route {
+		case "/account":
+			s.account(w, r)
 		case "/healthz":
 			s.health(w, r)
 		default:

@@ -25,6 +25,14 @@ type SignInInput struct {
 	IP                            netip.Addr
 }
 
+// SignInFailure carries a known account ID for the security audit log.
+type SignInFailure struct{ AccountID string }
+
+func (e SignInFailure) Error() string { return ErrInvalidCredentials.Error() }
+
+// Unwrap returns the common invalid-credentials error.
+func (e SignInFailure) Unwrap() error { return ErrInvalidCredentials }
+
 // SignIn issues an opaque session after password verification and a guarded write.
 func (s *Service) SignIn(ctx context.Context, in SignInInput) (Session, string, error) {
 	username := in.Username
@@ -55,7 +63,7 @@ func (s *Service) SignIn(ctx context.Context, in SignInInput) (Session, string, 
 	}
 	if !ok || user.ID == "" {
 		finish(true)
-		return Session{}, "", ErrInvalidCredentials
+		return Session{}, "", SignInFailure{AccountID: user.ID}
 	}
 	var replacement string
 	if outdated {
@@ -84,6 +92,7 @@ func (s *Service) SignIn(ctx context.Context, in SignInInput) (Session, string, 
 	if err != nil {
 		if errors.Is(err, ErrInvalidCredentials) {
 			finish(true)
+			return Session{}, "", SignInFailure{AccountID: user.ID}
 		}
 		return Session{}, "", err
 	}

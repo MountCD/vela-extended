@@ -66,7 +66,7 @@ test: ## Run all tests with the race detector
 test-e2e: ## Check accel delivery through a real nginx (needs Docker)
 	go test -tags e2e -count=1 -v ./test/e2e/...
 
-test-webui: build-server ## Run Chromium browser tests (needs Node.js 22)
+test-webui: build-server build-auth ## Run Chromium browser tests (needs Node.js 22)
 	cd test/webui && npm ci && npx playwright install chromium && npx playwright test
 
 test-s3: ## Run R2/S3 contracts, HTTP delivery and migration against MinIO (needs Docker)
