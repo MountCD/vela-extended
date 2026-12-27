@@ -4,13 +4,11 @@ package account
 import (
 	"context"
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/base64"
 	"regexp"
 	"time"
 
 	"github.com/oklog/ulid/v2"
-	"golang.org/x/crypto/argon2"
 
 	"go.xchunk.org/vela/internal/auth/model"
 )
@@ -28,13 +26,13 @@ var ErrUnknownUser = model.ErrUnknownUser
 type Repository interface {
 	Info(context.Context, string) (model.User, error)
 	List(context.Context) ([]model.User, error)
-	InsertUser(context.Context, model.User, []byte, []byte, time.Time) error
+	InsertUser(context.Context, model.User, string, time.Time) error
 	Credentials(context.Context, string) (model.Credentials, error)
 	StartSession(context.Context, func() model.LoginWrite) error
 	ResolveSession(context.Context, []byte, time.Time) (model.User, error)
 	DeleteSession(context.Context, []byte) error
 	SetupCredentials(context.Context, []byte, time.Time) (model.Credentials, error)
-	Activate(context.Context, string, string, []byte, []byte, []byte, func() time.Time) error
+	Activate(context.Context, string, string, []byte, string, func() time.Time) error
 	ChangeAccount(context.Context, string, model.AccountChange, func() time.Time) (model.User, error)
 }
 
@@ -67,27 +65,17 @@ func randomToken() string {
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
-func hashPassword(password string, salt []byte) []byte {
-	return argon2.IDKey([]byte(password), salt, 3, 64*1024, 4, 32)
-}
-
-func temporaryPassword() (string, []byte, []byte) {
-	password := randomToken()
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	return password, hashPassword(password, salt), salt
-}
-
 // Create generates a temporary password and returns it only after insertion.
 func (s *Service) Create(ctx context.Context, username string) (User, string, error) {
 	if !validUsername.MatchString(username) {
 		return User{}, "", ErrInvalidUsername
 	}
-	password, hash, salt := temporaryPassword()
+	password := randomToken()
+	hash := newPasswordHash(password)
 	now := s.now().UTC().Truncate(time.Millisecond)
 	expiry := now.Add(24 * time.Hour)
 	user := User{ID: ulid.Make().String(), Username: username, TemporaryExpiresAt: &expiry}
-	if err := s.repo.InsertUser(ctx, user, hash, salt, now); err != nil {
+	if err := s.repo.InsertUser(ctx, user, hash, now); err != nil {
 		return User{}, "", err
 	}
 	return user, password, nil
@@ -101,13 +89,8 @@ func (s *Service) verifyPassword(ctx context.Context, username, password string)
 	if err != nil {
 		return model.Credentials{}, err
 	}
-	salt := credential.Salt
-	// Run the same expensive check even for an unknown account.
-	if len(salt) == 0 {
-		salt = make([]byte, 16)
-	}
 	user := credential.User
-	if subtle.ConstantTimeCompare(hashPassword(password, salt), credential.Hash) != 1 || user.Disabled ||
+	if !checkPassword(password, credential.PasswordHash) || user.Disabled ||
 		(user.TemporaryExpiresAt != nil && s.now().UnixMilli() >= user.TemporaryExpiresAt.UnixMilli()) {
 		return model.Credentials{}, model.ErrInvalidCredentials
 	}

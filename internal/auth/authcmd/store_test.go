@@ -17,7 +17,7 @@ import (
 func TestAccountLifecycle(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
-	db, err := store.Open(ctx, filepath.Join(dir, "auth.sqlite"))
+	db, err := store.Open(ctx, filepath.Join(dir, "db", "auth.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestAccountLifecycle(t *testing.T) {
 
 func TestActivation(t *testing.T) {
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "auth.sqlite"))
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "db", "auth.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}

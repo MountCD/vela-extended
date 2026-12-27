@@ -4,89 +4,123 @@ package store
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
 
-// Store holds the identity database. It is independent of the file store.
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// Store holds the private identity database.
 type Store struct {
 	db *sql.DB
 }
 
-// Open creates or opens a private identity database.
+// Open creates or opens a private identity database and applies migrations.
 func Open(ctx context.Context, path string) (*Store, error) {
 	if path == "" {
 		return nil, errors.New("missing identity database path")
 	}
-	abs, err := filepath.Abs(path)
+	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return nil, fmt.Errorf("resolve auth database: %w", err)
 	}
-	if err = os.MkdirAll(filepath.Dir(abs), 0700); err != nil {
+	directory := filepath.Dir(absolute)
+	if err = os.MkdirAll(directory, 0700); err != nil { // #nosec G703 -- directory from the operator-configured database path
 		return nil, fmt.Errorf("create auth directory: %w", err)
 	}
-	f, err := os.OpenFile(abs, os.O_CREATE|os.O_RDWR, 0600)
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(directory) // #nosec G703 -- directory from the operator-configured database path
+		if err != nil {
+			return nil, fmt.Errorf("check auth directory: %w", err)
+		}
+		if info.Mode().Perm() != 0700 {
+			return nil, errors.New("auth database directory must have mode 0700")
+		}
+	}
+	file, err := os.OpenFile(absolute, os.O_CREATE|os.O_RDWR, 0600) // #nosec G304 G703 -- operator-configured auth database
 	if err != nil {
 		return nil, fmt.Errorf("open auth database: %w", err)
 	}
-	if err = f.Chmod(0600); err != nil {
-		_ = f.Close()
+	if err := errors.Join(file.Chmod(0600), file.Close()); err != nil {
 		return nil, fmt.Errorf("protect auth database: %w", err)
 	}
-	if err = f.Close(); err != nil {
-		return nil, fmt.Errorf("close auth database: %w", err)
+	dsn := url.URL{
+		Scheme: "file", Path: absolute,
+		RawQuery: "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_txlock=immediate",
 	}
-	u := url.URL{Scheme: "file", Path: abs, RawQuery: "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate"}
-	db, err := sql.Open("sqlite", u.String())
+	db, err := sql.Open("sqlite", dsn.String())
 	if err != nil {
 		return nil, fmt.Errorf("open auth store: %w", err)
 	}
 	db.SetMaxOpenConns(1)
-	if err = initialize(ctx, db); err != nil {
+	db.SetMaxIdleConns(1)
+	if err := migrate(ctx, db); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 	return &Store{db: db}, nil
 }
 
-func initialize(ctx context.Context, db *sql.DB) error {
+func migrate(ctx context.Context, db *sql.DB) error {
+	entries, err := fs.ReadDir(migrations, "migrations")
+	if err != nil {
+		return fmt.Errorf("read auth migrations: %w", err)
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin auth migration: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	var version int
-	if err = tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return fmt.Errorf("read auth schema version: %w", err)
 	}
-	if version == 0 {
-		_, err = tx.ExecContext(ctx, `
- CREATE TABLE users (
- id TEXT PRIMARY KEY, username TEXT NOT NULL COLLATE NOCASE UNIQUE,
- password_hash BLOB NOT NULL, salt BLOB NOT NULL,
- disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1)),
- temporary_expires_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
- last_login_at INTEGER, generation INTEGER NOT NULL DEFAULT 0
- ) STRICT;
- CREATE TABLE sessions (
- id_hash BLOB PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
- created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
- ) STRICT;
- CREATE INDEX sessions_user ON sessions(user_id);
- CREATE INDEX sessions_expiry ON sessions(expires_at);
- PRAGMA user_version=1;`)
-		if err != nil {
-			return fmt.Errorf("initialize auth schema: %w", err)
-		}
-	} else if version != 1 {
-		return fmt.Errorf("unsupported auth schema version %d", version)
+	if version > len(entries) {
+		return fmt.Errorf("auth schema version %d is newer than this binary supports (%d)", version, len(entries))
 	}
-	if err = tx.Commit(); err != nil {
+	if version == 1 {
+		// The unreleased draft also used version 1. Keep its data intact and
+		// require a new database instead of treating the draft as migrated.
+		var columns int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM pragma_table_info('sessions') WHERE name='token_hash'").Scan(&columns); err != nil {
+			return fmt.Errorf("check auth schema: %w", err)
+		}
+		if columns != 1 {
+			return errors.New("unreleased auth database schema: configure a new database file")
+		}
+	}
+	for i, entry := range entries {
+		number, _, ok := strings.Cut(entry.Name(), "_")
+		next, err := strconv.Atoi(number)
+		if !ok || err != nil || next != i+1 || !strings.HasSuffix(entry.Name(), ".sql") {
+			return fmt.Errorf("invalid auth migration name %q", entry.Name())
+		}
+		if next <= version {
+			continue
+		}
+		sqlText, err := migrations.ReadFile("migrations/" + entry.Name())
+		if err != nil {
+			return fmt.Errorf("read auth migration %s: %w", entry.Name(), err)
+		}
+		if _, err := tx.ExecContext(ctx, string(sqlText)); err != nil {
+			return fmt.Errorf("apply auth migration %s: %w", entry.Name(), err)
+		}
+		if _, err := tx.ExecContext(ctx, "PRAGMA user_version="+strconv.Itoa(next)); err != nil {
+			return fmt.Errorf("write auth schema version: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit auth migration: %w", err)
 	}
 	return nil

@@ -2,8 +2,6 @@ package account
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
 	"errors"
 	"unicode/utf8"
 )
@@ -22,10 +20,8 @@ func (s *Service) Activate(ctx context.Context, token, username, password string
 	if err != nil {
 		return err
 	}
-	if subtle.ConstantTimeCompare(hashPassword(password, previous.Salt), previous.Hash) == 1 {
+	if checkPassword(password, previous.PasswordHash) {
 		return errors.New("choose a different password")
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	return s.repo.Activate(ctx, previous.User.ID, username, tokenHash, hashPassword(password, salt), salt, s.now)
+	return s.repo.Activate(ctx, previous.User.ID, username, tokenHash, newPasswordHash(password), s.now)
 }

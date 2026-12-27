@@ -19,7 +19,7 @@ func (s *Store) StartSession(ctx context.Context, build func() model.LoginWrite)
 	session := build()
 	now := session.CreatedAt.UnixMilli()
 	// Recheck the generation after hashing outside the transaction.
-	result, err := tx.ExecContext(ctx, "UPDATE users SET last_login_at=? WHERE id=? AND generation=? AND (temporary_expires_at IS NULL OR temporary_expires_at>?)", now, session.UserID, session.Generation, now)
+	result, err := tx.ExecContext(ctx, "UPDATE users SET last_login_at=? WHERE id=? AND generation=? AND disabled=0 AND (temporary_expires_at IS NULL OR temporary_expires_at>?)", now, session.UserID, session.Generation, now)
 	if err != nil {
 		return fmt.Errorf("record login: %w", err)
 	}
@@ -30,7 +30,9 @@ func (s *Store) StartSession(ctx context.Context, build func() model.LoginWrite)
 	if n != 1 {
 		return model.ErrInvalidCredentials
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO sessions(id_hash,user_id,created_at,expires_at) VALUES(?,?,?,?)", session.TokenHash, session.UserID, now, session.ExpiresAt.UnixMilli())
+	_, err = tx.ExecContext(ctx, `INSERT INTO sessions
+        (id,token_hash,user_id,kind,amr,auth_time,created_at,last_seen_at,expires_at)
+        VALUES(?,?,?,?,'pwd',?,?,?,?)`, session.ID, session.TokenHash, session.UserID, session.Kind, now, now, now, session.ExpiresAt.UnixMilli())
 	if err != nil {
 		return fmt.Errorf("create session: %w", err)
 	}
@@ -42,12 +44,14 @@ func (s *Store) StartSession(ctx context.Context, build func() model.LoginWrite)
 
 // ResolveSession looks up the active user of an unexpired session.
 func (s *Store) ResolveSession(ctx context.Context, tokenHash []byte, now time.Time) (model.User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users JOIN sessions ON users.id=sessions.user_id WHERE id_hash=? AND expires_at>? AND disabled=0 AND temporary_expires_at IS NULL", tokenHash, now.UnixMilli()))
+	return scanUser(s.db.QueryRowContext(ctx, `SELECT users.id, users.username, users.disabled, users.temporary_expires_at
+        FROM users JOIN sessions ON users.id=sessions.user_id
+        WHERE token_hash=? AND kind='full' AND expires_at>? AND disabled=0 AND temporary_expires_at IS NULL`, tokenHash, now.UnixMilli()))
 }
 
 // DeleteSession removes a single session.
 func (s *Store) DeleteSession(ctx context.Context, tokenHash []byte) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE id_hash=?", tokenHash)
+	_, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE token_hash=?", tokenHash)
 	if err != nil {
 		return fmt.Errorf("revoke session: %w", err)
 	}
@@ -68,8 +72,8 @@ func (s *Store) ChangeAccount(ctx context.Context, username string, change model
 		args = append(args, *change.Disabled)
 	}
 	if password := change.Password; password != nil {
-		fields += ", password_hash=?, salt=?, temporary_expires_at=?"
-		args = append(args, password.Hash, password.Salt, password.ExpiresAt.UnixMilli())
+		fields += ", password_hash=?, temporary_expires_at=?"
+		args = append(args, password.PasswordHash, password.ExpiresAt.UnixMilli())
 	}
 	args = append(args, now().UnixMilli(), username)
 	user, err := scanUser(tx.QueryRowContext(ctx, "UPDATE users SET "+fields+",updated_at=? WHERE username=? RETURNING "+userColumns, args...))

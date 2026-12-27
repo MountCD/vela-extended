@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"strings"
 	"time"
+
+	"github.com/oklog/ulid/v2"
 
 	"go.xchunk.org/vela/internal/auth/model"
 )
@@ -24,15 +27,17 @@ func (s *Service) Login(ctx context.Context, username, password string) (User, s
 	token := randomToken()
 	err = s.repo.StartSession(ctx, func() model.LoginWrite {
 		now := s.now().UTC()
+		kind := "full"
 		expiry := now.Add(24 * time.Hour)
 		if user.TemporaryExpiresAt != nil {
+			kind = "setup"
 			expiry = now.Add(10 * time.Minute)
 			if user.TemporaryExpiresAt.Before(expiry) {
 				expiry = *user.TemporaryExpiresAt
 			}
 		}
 		return model.LoginWrite{
-			UserID: user.ID, Generation: credential.Generation, TokenHash: sessionHash(token),
+			ID: strings.ToLower(ulid.Make().String()), UserID: user.ID, Kind: kind, Generation: credential.Generation, TokenHash: sessionHash(token),
 			CreatedAt: now, ExpiresAt: expiry,
 		}
 	})
@@ -68,9 +73,10 @@ func (s *Service) SetDisabled(ctx context.Context, username string, disabled boo
 
 // ResetPassword invalidates the old password and all sessions atomically.
 func (s *Service) ResetPassword(ctx context.Context, username string) (User, string, error) {
-	password, hash, salt := temporaryPassword()
+	password := randomToken()
+	hash := newPasswordHash(password)
 	change := model.AccountChange{Password: &model.TemporaryPassword{
-		Hash: hash, Salt: salt, ExpiresAt: s.now().Add(24 * time.Hour),
+		PasswordHash: hash, ExpiresAt: s.now().Add(24 * time.Hour),
 	}}
 	user, err := s.repo.ChangeAccount(ctx, username, change, s.now)
 	if err != nil {

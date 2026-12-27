@@ -55,8 +55,8 @@ func (s *Store) List(ctx context.Context) ([]model.User, error) {
 }
 
 // InsertUser persists a new account and its initial credentials.
-func (s *Store) InsertUser(ctx context.Context, user model.User, hash, salt []byte, now time.Time) error {
-	_, err := s.db.ExecContext(ctx, "INSERT INTO users(id,username,password_hash,salt,temporary_expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?)", user.ID, user.Username, hash, salt, user.TemporaryExpiresAt.UnixMilli(), now.UnixMilli(), now.UnixMilli())
+func (s *Store) InsertUser(ctx context.Context, user model.User, passwordHash string, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, "INSERT INTO users(id,username,password_hash,temporary_expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?)", user.ID, user.Username, passwordHash, user.TemporaryExpiresAt.UnixMilli(), now.UnixMilli(), now.UnixMilli())
 	if err != nil {
 		return fmt.Errorf("create user: %w", err)
 	}
@@ -68,8 +68,8 @@ func (s *Store) Credentials(ctx context.Context, username string) (model.Credent
 	var credential model.Credentials
 	user := &credential.User
 	var expiry sql.NullInt64
-	err := s.db.QueryRowContext(ctx, "SELECT "+userColumns+",salt,password_hash,generation FROM users WHERE username=?", username).
-		Scan(&user.ID, &user.Username, &user.Disabled, &expiry, &credential.Salt, &credential.Hash, &credential.Generation)
+	err := s.db.QueryRowContext(ctx, "SELECT "+userColumns+",password_hash,generation FROM users WHERE username=?", username).
+		Scan(&user.ID, &user.Username, &user.Disabled, &expiry, &credential.PasswordHash, &credential.Generation)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return model.Credentials{}, fmt.Errorf("verify account: %w", err)
 	}

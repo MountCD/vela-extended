@@ -13,9 +13,9 @@ import (
 // SetupCredentials returns the password material for an unexpired setup session.
 func (s *Store) SetupCredentials(ctx context.Context, tokenHash []byte, now time.Time) (model.Credentials, error) {
 	var credential model.Credentials
-	err := s.db.QueryRowContext(ctx, `SELECT users.id,password_hash,salt FROM users JOIN sessions ON users.id=sessions.user_id
- WHERE id_hash=? AND expires_at>? AND temporary_expires_at>? AND disabled=0`, tokenHash, now.UnixMilli(), now.UnixMilli()).
-		Scan(&credential.User.ID, &credential.Hash, &credential.Salt)
+	err := s.db.QueryRowContext(ctx, `SELECT users.id,password_hash FROM users JOIN sessions ON users.id=sessions.user_id
+ WHERE token_hash=? AND kind='setup' AND expires_at>? AND temporary_expires_at>? AND disabled=0`, tokenHash, now.UnixMilli(), now.UnixMilli()).
+		Scan(&credential.User.ID, &credential.PasswordHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.Credentials{}, model.ErrInvalidCredentials
 	}
@@ -26,16 +26,16 @@ func (s *Store) SetupCredentials(ctx context.Context, tokenHash []byte, now time
 }
 
 // Activate replaces the password and removes setup sessions atomically.
-func (s *Store) Activate(ctx context.Context, id, username string, tokenHash, hash, salt []byte, clock func() time.Time) error {
+func (s *Store) Activate(ctx context.Context, id, username string, tokenHash []byte, passwordHash string, clock func() time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin activation: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	now := clock().UnixMilli()
-	result, err := tx.ExecContext(ctx, `UPDATE users SET username=coalesce(nullif(?,''),username),password_hash=?,salt=?,
+	result, err := tx.ExecContext(ctx, `UPDATE users SET username=coalesce(nullif(?,''),username),password_hash=?,
  temporary_expires_at=NULL,updated_at=?,generation=generation+1 WHERE id=? AND disabled=0 AND temporary_expires_at>?
- AND EXISTS (SELECT 1 FROM sessions WHERE user_id=users.id AND id_hash=? AND expires_at>?)`, username, hash, salt, now, id, now, tokenHash, now)
+ AND EXISTS (SELECT 1 FROM sessions WHERE user_id=users.id AND token_hash=? AND kind='setup' AND expires_at>?)`, username, passwordHash, now, id, now, tokenHash, now)
 	if err != nil {
 		return fmt.Errorf("activate user: %w", err)
 	}

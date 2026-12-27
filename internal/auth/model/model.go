@@ -25,14 +25,14 @@ type User struct {
 
 // Credentials carries the password material read from the store for verification.
 type Credentials struct {
-	User       User
-	Hash, Salt []byte
-	Generation int64
+	User         User
+	PasswordHash string
+	Generation   int64
 }
 
 // LoginWrite carries the guarded login update and session insert.
 type LoginWrite struct {
-	UserID               string
+	ID, UserID, Kind     string
 	Generation           int64
 	TokenHash            []byte
 	CreatedAt, ExpiresAt time.Time
@@ -40,8 +40,8 @@ type LoginWrite struct {
 
 // TemporaryPassword carries password material and its expiration.
 type TemporaryPassword struct {
-	Hash, Salt []byte
-	ExpiresAt  time.Time
+	PasswordHash string
+	ExpiresAt    time.Time
 }
 
 // AccountChange describes an administrative change that revokes sessions.
