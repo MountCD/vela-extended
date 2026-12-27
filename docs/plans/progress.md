@@ -25,7 +25,7 @@ entry below. Sessions of the final review end with `done`.
 | 02.4 Dragging entries | open | | |
 | 02 plan review | open | | |
 | 03.1 Structure, configuration, database | approved | 710b02d–5a76ae3 | [Sol follow-up](#notes-for-later-stages) |
-| 03.2 Accounts and sessions | open | | |
+| 03.2 Accounts and sessions | blocked | | [Setup expiry](#blocked) |
 | 03.3 Pages for sign-in and setup | open | | |
 | 03.4 OpenID Connect | open | | |
 | 03.5 Administration and image | open | | |
@@ -63,7 +63,14 @@ entry below. Sessions of the final review end with `done`.
 
 ## Blocked
 
-None.
+- 03.2.3 setup expiry. [AUTH 3](../specs/vela-auth.md#3-accounts) says a
+  pending user can only finish setup after the temporary password expires.
+  [AUTH 6](../specs/vela-auth.md#6-sessions-and-cookies) expires the setup
+  session at the earlier of ten minutes and temporary-password expiry.
+  [The current store](../../internal/auth/store/activation.go) also rejects
+  setup when the temporary password expires. Confirm whether expiry requires
+  an administrator to reset the password, or whether a setup session issued
+  before expiry can finish within its own ten-minute lifetime.
 
 ## Notes for later stages
 
