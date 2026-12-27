@@ -199,7 +199,9 @@ password. Zero rows updated means invalid credentials.
   salt, 32-byte output, stored as a PHC string
   `$argon2id$v=19$m=65536,t=3,p=4$SALT$HASH` (unpadded standard base64).
   Verification uses the parameters of the stored string. After a successful
-  sign-in with other parameters, store a new hash.
+  sign-in with other parameters, store a new hash. Accept stored version 19
+  profiles with memory 32768–65536 KiB, time 2–3, parallelism 1–4, 16-byte
+  salts and 32-byte outputs.
 - At most 4 hashes are computed at once per process (a semaphore that respects
   the request context). Each one takes 64 MiB, so an unlimited number would let
   anonymous visitors exhaust memory.
