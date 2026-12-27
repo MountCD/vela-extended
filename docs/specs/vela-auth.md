@@ -170,7 +170,7 @@ ID: lower-case ULID, never changes, is the OIDC `sub`. Username:
 | Status | Condition | Can |
 | --- | --- | --- |
 | `disabled` | `disabled=1` | nothing |
-| `pending` | `temporary_expires_at` set | sign in with the temporary password until it expires, then only finish setup |
+| `pending` | `temporary_expires_at` set | sign in and finish setup before the temporary password expires |
 | `active` | otherwise | sign in |
 
 Every operation below is one transaction and increments `generation` unless noted:
@@ -186,7 +186,8 @@ Every operation below is one transaction and increments `generation` unless note
 | change username | update the name; sessions stay, `generation` unchanged |
 
 Temporary password: 32 random bytes, base64url. Shown once by the command that
-created it; only its hash is stored.
+created it; only its hash is stored. After expiration an administrator must
+reset the password before the user can sign in or finish setup.
 
 `generation` closes a race: verifying a password takes long and happens outside
 the transaction. The transaction that creates the session requires the
