@@ -28,6 +28,12 @@ type Hasher struct{}
 var hashSlots = make(chan struct{}, 4)
 
 func derive(ctx context.Context, password string, salt []byte, memory, passes uint32, lanes uint8) ([]byte, error) {
+	return withHashSlot(ctx, func() []byte {
+		return argon2.IDKey([]byte(password), salt, passes, memory, lanes, 32)
+	})
+}
+
+func withHashSlot(ctx context.Context, hash func() []byte) ([]byte, error) {
 	select {
 	case hashSlots <- struct{}{}:
 	case <-ctx.Done():
@@ -37,7 +43,7 @@ func derive(ctx context.Context, password string, salt []byte, memory, passes ui
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return argon2.IDKey([]byte(password), salt, passes, memory, lanes, 32), nil
+	return hash(), nil
 }
 
 func normalizePassword(password string) (string, error) {

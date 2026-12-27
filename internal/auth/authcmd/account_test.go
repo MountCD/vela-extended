@@ -275,3 +275,106 @@ func TestSignInRefreshesLegacyPasswordHash(t *testing.T) {
 		t.Fatalf("refreshed hash did not verify at the current cost: %v", err)
 	}
 }
+
+func TestSetupSessionLifecycle(t *testing.T) {
+	ctx := t.Context()
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	db := openAccountTestStore(t)
+	accounts := account.New(db, func() time.Time { return now })
+	_, password := prepareAccount(t, accounts, "pending")
+	setup, first := signIn(t, accounts, "pending", password)
+	if !setup.ExpiresAt.Equal(now.Add(10 * time.Minute)) {
+		t.Fatalf("setup expiry: %v", setup.ExpiresAt)
+	}
+	if _, _, err := accounts.Resolve(ctx, first); !errors.Is(err, account.ErrNotSignedIn) {
+		t.Fatalf("setup accepted as full session: %v", err)
+	}
+	now = now.Add(10 * time.Minute)
+	if _, _, err := accounts.ResolveSetup(ctx, first); !errors.Is(err, account.ErrNotSignedIn) {
+		t.Fatalf("setup still active at exact expiry: %v", err)
+	}
+	_, first = signIn(t, accounts, "pending", password)
+	_, second := signIn(t, accounts, "pending", password)
+	input := account.SetupInput{Password: firstPassword, ConfirmPassword: firstPassword, IP: accountTestIP}
+	_, full, err := accounts.FinishSetup(ctx, first, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{first, second, full} {
+		if _, _, err = accounts.FinishSetup(ctx, invalid, input); !errors.Is(err, account.ErrNotSignedIn) {
+			t.Fatalf("setup accepted a consumed or full session: %v", err)
+		}
+	}
+	credentials, err := db.Credentials(ctx, "pending")
+	if err != nil || credentials.Generation != 1 || credentials.User.TemporaryExpiresAt != nil {
+		t.Fatalf("setup did not activate and advance generation: %v", err)
+	}
+}
+
+type beforeCredentialWrite struct {
+	*store.Store
+	afterVerify func()
+}
+
+func (r beforeCredentialWrite) ChangeCredentials(ctx context.Context, tokenHash []byte, expected model.Credentials,
+	change model.CredentialChange, clock func() time.Time, idle time.Duration) error {
+	r.afterVerify()
+	return r.Store.ChangeCredentials(ctx, tokenHash, expected, change, clock, idle)
+}
+
+func TestRevocationRejectsStaleCredentialWrite(t *testing.T) {
+	ctx := t.Context()
+	db := openAccountTestStore(t)
+	accounts := account.New(db, time.Now)
+	_, _, token := activateAccount(t, accounts, "alice")
+	racing := account.New(beforeCredentialWrite{Store: db, afterVerify: func() {
+		if err := accounts.SignOut(ctx, token); err != nil {
+			t.Fatal(err)
+		}
+	}}, time.Now)
+	if err := racing.ChangeUsername(ctx, token, "newname", firstPassword, accountTestIP); !errors.Is(err, account.ErrNotSignedIn) {
+		t.Fatalf("stale credential update: %v", err)
+	}
+	if _, err := accounts.Info(ctx, "alice"); err != nil {
+		t.Fatalf("revoked session renamed account: %v", err)
+	}
+}
+
+func TestAdministrativeGenerationAndStatus(t *testing.T) {
+	ctx := t.Context()
+	db := openAccountTestStore(t)
+	accounts := account.New(db, time.Now)
+	_, initial := prepareAccount(t, accounts, "alice")
+
+	for _, step := range []struct {
+		name       string
+		generation int64
+		disabled   bool
+		operation  func() error
+	}{
+		{"create", 0, false, nil},
+		{"disable", 1, true, func() error { _, err := accounts.SetDisabled(ctx, "alice", true); return err }},
+		{"revoke", 2, true, func() error { _, err := accounts.RevokeAll(ctx, "alice"); return err }},
+		{"reset", 3, true, func() error {
+			_, password, err := accounts.ResetPassword(ctx, "alice")
+			if err == nil && (password == initial || password == "") {
+				t.Fatal("reset reused the initial password")
+			}
+			return err
+		}},
+		{"enable", 4, false, func() error { _, err := accounts.SetDisabled(ctx, "alice", false); return err }},
+	} {
+		if step.operation != nil {
+			if err := step.operation(); err != nil {
+				t.Fatal(step.name, err)
+			}
+		}
+		snapshot, err := db.Credentials(ctx, "alice")
+		if err != nil || snapshot.Generation != step.generation || snapshot.User.Disabled != step.disabled || snapshot.User.TemporaryExpiresAt == nil {
+			t.Fatalf("%s: wrong generation or status (%v)", step.name, err)
+		}
+	}
+	if _, _, err := accounts.SignIn(ctx, account.SignInInput{Username: "alice", Password: initial, IP: accountTestIP}); !errors.Is(err, account.ErrInvalidCredentials) {
+		t.Fatalf("enable revived a reset password: %v", err)
+	}
+}

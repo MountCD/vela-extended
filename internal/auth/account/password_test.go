@@ -69,3 +69,43 @@ func TestPasswordPHCVectors(t *testing.T) {
 		}
 	}
 }
+
+func TestHasherBoundsConcurrentWork(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	started := make(chan struct{}, 10)
+	release := make(chan struct{})
+	done := make(chan error, 10)
+	for range 10 {
+		go func() {
+			_, err := withHashSlot(ctx, func() []byte {
+				started <- struct{}{}
+				<-release
+				return nil
+			})
+			done <- err
+		}()
+	}
+	for range 4 {
+		<-started
+	}
+	cancel()
+	// The four admitted jobs still hold their slots until release.
+	for range 6 {
+		select {
+		case err := <-done:
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("queued hash: %v", err)
+			}
+		case <-started:
+			close(release)
+			t.Fatal("more than four hashes started")
+		}
+	}
+	close(release)
+	for range 4 {
+		if err := <-done; err != nil {
+			t.Errorf("admitted hash: %v", err)
+		}
+	}
+}
