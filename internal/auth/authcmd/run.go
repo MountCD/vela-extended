@@ -5,43 +5,200 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"os"
+	"runtime/debug"
+	"strings"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"go.xchunk.org/vela/internal/auth/account"
 	"go.xchunk.org/vela/internal/auth/adminsock"
+	"go.xchunk.org/vela/internal/auth/config"
 	"go.xchunk.org/vela/internal/auth/store"
 )
 
-// Run serves the local administration listener until the context ends.
-func Run(ctx context.Context) error {
-	socket := os.Getenv("VELA_AUTH_SOCKET")
-	if socket == "" {
-		return errors.New("VELA_AUTH_SOCKET is required")
+// Main runs the requested identity server command and returns its exit code.
+func Main(ctx context.Context, args []string) int {
+	if err := execute(ctx, args, os.LookupEnv, os.Stdout, os.Stderr); err != nil {
+		fmt.Fprintln(os.Stderr, "vela-auth:", err)
+		return 1
 	}
-	db, err := store.Open(ctx, os.Getenv("VELA_AUTH_DB"))
+	return 0
+}
+
+func execute(ctx context.Context, args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) error {
+	serveCommand := func(cmd *cobra.Command, _ []string) error {
+		cfg, err := config.Load(cmd.Flags(), lookup)
+		if err != nil {
+			return err
+		}
+		opts := &slog.HandlerOptions{Level: cfg.LogLevel}
+		var handler slog.Handler = slog.NewJSONHandler(stderr, opts)
+		if cfg.LogFormat == "text" {
+			handler = slog.NewTextHandler(stderr, opts)
+		}
+		return serve(cmd.Context(), cfg, slog.New(handler), time.Now)
+	}
+	root := &cobra.Command{
+		Use: "vela-auth", SilenceUsage: true, SilenceErrors: true,
+		Args: cobra.NoArgs, RunE: serveCommand,
+	}
+	root.SetArgs(args)
+	root.SetOut(stdout)
+	root.SetErr(stderr)
+	config.RegisterFlags(root.PersistentFlags())
+	root.AddCommand(&cobra.Command{Use: "serve", Args: cobra.NoArgs, RunE: serveCommand})
+	var out string
+	backup := &cobra.Command{
+		Use: "backup", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if strings.TrimSpace(out) == "" {
+				return errors.New("--out is required")
+			}
+			cfg, err := config.Load(cmd.Flags(), lookup)
+			if err != nil {
+				return err
+			}
+			db, err := store.Open(cmd.Context(), cfg.DB)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = db.Close() }()
+			return db.Snapshot(cmd.Context(), out)
+		},
+	}
+	backup.Flags().StringVar(&out, "out", "", "new backup file")
+	root.AddCommand(backup)
+	root.AddCommand(&cobra.Command{
+		Use: "healthcheck", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := config.Load(cmd.Flags(), lookup)
+			if err != nil {
+				return err
+			}
+			return healthcheck(cmd.Context(), cfg.Listen)
+		},
+	})
+	root.AddCommand(&cobra.Command{
+		Use: "version", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			version := "dev"
+			if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+				version = info.Main.Version
+			}
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "vela-auth %s\n", version)
+			return err
+		},
+	})
+	return root.ExecuteContext(ctx)
+}
+
+func serve(ctx context.Context, cfg *config.Config, logger *slog.Logger, now func() time.Time) error {
+	db, err := store.Open(ctx, cfg.DB)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
-	listener, err := adminsock.ListenAdmin(socket)
+	if err := db.Cleanup(ctx, now(), cfg.SessionIdle); err != nil {
+		return err
+	}
+	httpListener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Listen)
+	if err != nil {
+		return fmt.Errorf("listen for HTTP: %w", err)
+	}
+	defer func() { _ = httpListener.Close() }()
+	adminListener, err := adminsock.ListenAdmin(cfg.Socket)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = listener.Close() }()
-	server := &http.Server{Handler: adminsock.Handler(account.New(db, time.Now)), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second}
-	done := make(chan error, 1)
-	go func() { done <- server.Serve(listener) }()
+	defer func() { _ = adminListener.Close() }()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if db.Ping(r.Context()) != nil {
+			http.Error(w, "unhealthy", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+	publicServer := newServer(mux)
+	adminServer := newServer(adminsock.Handler(account.New(db, now)))
+	done := make(chan error, 2)
+	go func() { done <- publicServer.Serve(httpListener) }()
+	go func() { done <- adminServer.Serve(adminListener) }()
+
+	cleanupContext, stopCleanup := context.WithCancel(ctx)
+	cleaned := make(chan struct{})
+	go func() {
+		defer close(cleaned)
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-cleanupContext.Done():
+				return
+			case <-ticker.C:
+				if err := db.Cleanup(cleanupContext, now(), cfg.SessionIdle); err != nil && cleanupContext.Err() == nil {
+					logger.Error("identity cleanup failed")
+				}
+			}
+		}
+	}()
+	defer func() {
+		stopCleanup()
+		<-cleaned
+	}()
+
+	var serveErr error
 	select {
 	case err := <-done:
-		return fmt.Errorf("serve admin socket: %w", err)
-	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := server.Shutdown(shutdown); err != nil {
-			return fmt.Errorf("stop admin server: %w", err)
+		if !errors.Is(err, http.ErrServerClosed) {
+			serveErr = fmt.Errorf("serve identity requests: %w", err)
 		}
-		return nil
+	case <-ctx.Done():
 	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return errors.Join(serveErr, publicServer.Shutdown(shutdown), adminServer.Shutdown(shutdown))
+}
+
+func newServer(handler http.Handler) *http.Server {
+	return &http.Server{
+		Handler: handler, ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second,
+	}
+}
+
+func healthcheck(ctx context.Context, listen string) error {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return fmt.Errorf("invalid listen address: %w", err)
+	}
+	loopback := "127.0.0.1"
+	if ip := net.ParseIP(host); ip != nil && ip.To4() == nil {
+		loopback = "::1"
+	}
+	target := "http://" + net.JoinHostPort(loopback, port) + "/healthz"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{
+		Timeout: 3 * time.Second, Transport: &http.Transport{DisableKeepAlives: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("unhealthy: HTTP %d", res.StatusCode)
+	}
+	return nil
 }

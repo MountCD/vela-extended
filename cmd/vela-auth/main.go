@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,9 +12,7 @@ import (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	if err := authcmd.Run(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, "vela-auth:", err)
-		os.Exit(1)
-	}
+	code := authcmd.Main(ctx, os.Args[1:])
+	stop()
+	os.Exit(code)
 }
