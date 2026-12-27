@@ -55,7 +55,8 @@ Events on `document`:
 | Event | `detail` | Sent by |
 | --- | --- | --- |
 | `vela:upload` | `{files: [{file, directory}], notes: [string]}` | `drag-drop.js`, picker |
-| `vela:before-list-refresh` | none, cancelable while an accepted drop is being read | `upload.js` before fetching or applying the list |
+| `vela:before-list-refresh` | none, cancelable while an accepted drop is being read or an internal drag is active | `upload.js` before fetching or applying the list |
+| `vela:drag-canceled` | none, wakes a deferred list refresh | `drag-drop.js` when an internal drag ends without submitting a move |
 | `vela:list` | none | `upload.js` after it replaced the list |
 
 ## 3. Upload queue
@@ -115,8 +116,9 @@ then reports `exists`, which is correct and harmless.
 ### 3.3 When the queue is idle
 
 Idle means nothing waiting, uploading or saving. Defer the refresh while an
-accepted drop is still being read. Then, if at least one upload finished since
-the last refresh:
+accepted drop is still being read or an internal drag is active. If the drag
+ends without a move, retry the deferred refresh. Then, if at least one upload
+finished since the last refresh:
 
 1. Fetch `location.pathname + location.search` as HTML with `credentials:
    'same-origin'`.

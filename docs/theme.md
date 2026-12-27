@@ -166,7 +166,8 @@ The modules communicate with `CustomEvent` on `document`.
 | Event | Detail and behavior |
 | --- | --- |
 | `vela:upload` | `{files: [{file, directory}], notes: [string]}`. The picker and drop handler submit entries to the queue |
-| `vela:before-list-refresh` | Cancelable. The drop handler cancels it while accepted folders are still being read |
+| `vela:before-list-refresh` | Cancelable. The drop handler cancels it while accepted folders are being read or an internal drag is active |
+| `vela:drag-canceled` | Emitted when an internal drag ends without submitting a move. The upload queue can resume a deferred refresh |
 | `vela:list` | Emitted after a replacement list is installed so selection and draggable rows can be initialized again |
 
 See the [drag-and-drop specification](specs/webui-drag-drop.md) for the full
