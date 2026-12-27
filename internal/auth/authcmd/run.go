@@ -20,6 +20,7 @@ import (
 	"go.xchunk.org/vela/internal/auth/adminsock"
 	"go.xchunk.org/vela/internal/auth/config"
 	"go.xchunk.org/vela/internal/auth/store"
+	"go.xchunk.org/vela/internal/auth/web"
 )
 
 // Main runs the requested identity server command and returns its exit code.
@@ -113,16 +114,14 @@ func serve(ctx context.Context, cfg *config.Config, logger *slog.Logger, now fun
 	}
 	defer func() { _ = adminListener.Close() }()
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		if db.Ping(r.Context()) != nil {
-			http.Error(w, "unhealthy", http.StatusServiceUnavailable)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-	})
-	publicServer := newServer(mux)
-	adminServer := newServer(adminsock.Handler(account.NewWithSessionLimits(db, now, cfg.SessionIdle, cfg.SessionMax)))
+	accounts := account.NewWithSessionLimits(db, now, cfg.SessionIdle, cfg.SessionMax)
+	handler, err := web.New(web.Options{Issuer: cfg.Issuer, ClientURL: cfg.ClientURL, SiteTitle: cfg.SiteTitle,
+		Insecure: cfg.Insecure, TrustedProxies: cfg.TrustedProxies}, logger, db.Ping)
+	if err != nil {
+		return err
+	}
+	publicServer := newServer(handler)
+	adminServer := newServer(adminsock.Handler(accounts))
 	done := make(chan error, 2)
 	go func() { done <- publicServer.Serve(httpListener) }()
 	go func() { done <- adminServer.Serve(adminListener) }()
