@@ -82,23 +82,9 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("begin auth migration: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	var version int
-	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return fmt.Errorf("read auth schema version: %w", err)
-	}
-	if version > len(entries) {
-		return fmt.Errorf("auth schema version %d is newer than this binary supports (%d)", version, len(entries))
-	}
-	if version == 1 {
-		// The unreleased draft also used version 1. Keep its data intact and
-		// require a new database instead of treating the draft as migrated.
-		var columns int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM pragma_table_info('sessions') WHERE name='token_hash'").Scan(&columns); err != nil {
-			return fmt.Errorf("check auth schema: %w", err)
-		}
-		if columns != 1 {
-			return errors.New("unreleased auth database schema: configure a new database file")
-		}
+	version, err := schemaVersion(ctx, tx, len(entries))
+	if err != nil {
+		return err
 	}
 	for i, entry := range entries {
 		number, _, ok := strings.Cut(entry.Name(), "_")
@@ -124,6 +110,30 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("commit auth migration: %w", err)
 	}
 	return nil
+}
+
+func schemaVersion(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, latest int) (int, error) {
+	var version int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return 0, fmt.Errorf("read auth schema version: %w", err)
+	}
+	if version > latest {
+		return 0, fmt.Errorf("auth schema version %d is newer than this binary supports (%d)", version, latest)
+	}
+	if version == 1 {
+		// The unreleased draft also used version 1. Keep its data intact and
+		// require a new database instead of treating the draft as migrated.
+		var columns int
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM pragma_table_info('sessions') WHERE name='token_hash'").Scan(&columns); err != nil {
+			return 0, fmt.Errorf("check auth schema: %w", err)
+		}
+		if columns != 1 {
+			return 0, errors.New("unreleased auth database schema: configure a new database file")
+		}
+	}
+	return version, nil
 }
 
 // Close releases the database connection.

@@ -2,11 +2,41 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
 	"time"
 )
+
+// Backup snapshots an existing identity database without creating or migrating
+// the source. VACUUM INTO can write the destination from a read-only connection.
+func Backup(ctx context.Context, source, destination string) error {
+	absolute, err := filepath.Abs(source)
+	if err != nil {
+		return fmt.Errorf("resolve auth backup source: %w", err)
+	}
+	dsn := url.URL{Scheme: "file", Path: absolute, RawQuery: "mode=ro&_pragma=busy_timeout(5000)"}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return fmt.Errorf("open auth backup source: %w", err)
+	}
+	defer func() { _ = db.Close() }()
+	entries, err := migrations.ReadDir("migrations")
+	if err != nil {
+		return fmt.Errorf("read auth migrations: %w", err)
+	}
+	version, err := schemaVersion(ctx, db, len(entries))
+	if err != nil {
+		return fmt.Errorf("check auth backup source: %w", err)
+	}
+	if version == 0 {
+		return errors.New("auth backup source has no initialized schema")
+	}
+	return (&Store{db: db}).Snapshot(ctx, destination)
+}
 
 // Ping checks that the identity database can answer a query.
 func (s *Store) Ping(ctx context.Context) error {

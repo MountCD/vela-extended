@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.xchunk.org/vela/internal/auth/account"
+	"go.xchunk.org/vela/internal/auth/store"
 )
 
 func commandEnv(t *testing.T) map[string]string {
@@ -27,12 +30,34 @@ func commandEnv(t *testing.T) map[string]string {
 	}
 }
 
-func TestBackupDoesNotOverwrite(t *testing.T) {
+func TestBackupRequiresSourceAndPreservesAccount(t *testing.T) {
 	env := commandEnv(t)
 	lookup := func(name string) (string, bool) { value, ok := env[name]; return value, ok }
-	out := filepath.Join(t.TempDir(), "backup.sqlite")
+	out := filepath.Join(filepath.Dir(env["VELA_AUTH_DB"]), "backup.sqlite")
 	run := func() error {
 		return execute(t.Context(), []string{"backup", "--out", out}, lookup, io.Discard, io.Discard)
+	}
+	// Give the destination an existing directory so the command can only
+	// fail because the source database is missing.
+	if err := os.Mkdir(filepath.Dir(out), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err == nil {
+		t.Fatal("backup accepted a missing source")
+	}
+	for _, path := range []string{env["VELA_AUTH_DB"], out} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("unexpected file at %s: %v", path, err)
+		}
+	}
+	db, err := store.Open(t.Context(), env["VELA_AUTH_DB"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	created, _, err := account.New(db, time.Now).Create(t.Context(), "alice")
+	if err != nil {
+		t.Fatal(err)
 	}
 	if err := run(); err != nil {
 		t.Fatal(err)
@@ -43,6 +68,15 @@ func TestBackupDoesNotOverwrite(t *testing.T) {
 	}
 	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 		t.Fatalf("backup mode = %o", info.Mode().Perm())
+	}
+	restored, err := store.Open(t.Context(), out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = restored.Close() }()
+	user, err := restored.Info(t.Context(), "alice")
+	if err != nil || user.ID != created.ID {
+		t.Fatalf("restored account ID = %q, error = %v", user.ID, err)
 	}
 	if err := run(); err == nil {
 		t.Fatal("accepted an existing backup target")

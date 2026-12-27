@@ -64,12 +64,7 @@ func execute(ctx context.Context, args []string, lookup func(string) (string, bo
 			if err != nil {
 				return err
 			}
-			db, err := store.Open(cmd.Context(), cfg.DB)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = db.Close() }()
-			return db.Snapshot(cmd.Context(), out)
+			return store.Backup(cmd.Context(), cfg.DB, out)
 		},
 	}
 	backup.Flags().StringVar(&out, "out", "", "new backup file")
