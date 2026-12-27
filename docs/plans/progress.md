@@ -24,7 +24,7 @@ entry below. Sessions of the final review end with `done`.
 | 02.3 Dropping files and folders | open | | |
 | 02.4 Dragging entries | open | | |
 | 02 plan review | open | | |
-| 03.1 Structure, configuration, database | open | | |
+| 03.1 Structure, configuration, database | blocked | 710b02d–c3b56f7 | |
 | 03.2 Accounts and sessions | open | | |
 | 03.3 Pages for sign-in and setup | open | | |
 | 03.4 OpenID Connect | open | | |
@@ -63,11 +63,27 @@ entry below. Sessions of the final review end with `done`.
 
 ## Blocked
 
-None.
+- 03.1 verification: The [stage checks](README.md#checks) require
+  `make test-oidc` from the start of Plan 03, but the target and OIDC
+  container suite are introduced in [task 3.5.3](03-vela-auth-server.md#task-353-image-and-local-stand).
+  At this stage Make reports that there is no rule for the target. The
+  owner can defer this check to 3.5.3 or amend the plan to define an earlier
+  scoped integration check.
 
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 03.1 implementation: The branch starts from the Plan 01 merge, as specified
+  in Plan 03. The three implementation commits split the account server and
+  client, add validated settings and commands, and install the embedded auth
+  schema on a new database. An existing draft schema is refused without
+  migrating it. Tests check WAL, FULL synchronization, foreign keys and
+  busy timeout on reopened connections, file permissions, cascading session
+  revocation, exact cleanup boundaries, and opening the database from
+  a second process. Passed `make test` with `umask 0022`, `make lint`,
+  `make check-neutrality`, `go build ./...`, `go vet ./...` and
+  `make build-auth`.
 
 - 01 plan review approved — Follow-up closed P01-R1 through P01-R4 in
   12d6a29, 279c08c, 247fd69 and 05df48d. Browser regressions in 18b0268
