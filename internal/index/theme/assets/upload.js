@@ -108,10 +108,9 @@ function transition(item, state, text) {
 }
 function startNext() {
   while (!paused && running < 3 && queue.length) start(queue.shift())
-  if (!running && !queue.length) {
-    window.removeEventListener('beforeunload', confirmLeave)
-    refresh()
-  }
+  if (running || queue.length) return
+  window.removeEventListener('beforeunload', confirmLeave)
+  refresh()
 }
 
 function finish(item, request, requestForm) {
@@ -230,6 +229,7 @@ function addFiles({ files, notes }) {
 }
 
 if (form && toolbar) document.addEventListener('vela:upload', event => addFiles(event.detail))
+if (form && toolbar) document.addEventListener('vela:drag-canceled', startNext)
 if (form && picker) {
   const input = document.createElement('input')
   input.type = 'file'

@@ -46,6 +46,12 @@ function endDrag() {
   highlight(null)
 }
 
+function cancelDrag() {
+  const wasMoving = Boolean(moveSources)
+  endDrag()
+  if (wasMoving) document.dispatchEvent(new CustomEvent('vela:drag-canceled'))
+}
+
 function moveTargetAt(element) {
   const target = element instanceof Element ? element.closest('[data-drop]') : null
   if (!target || target.dataset.drop === form.dataset.directory) return null
@@ -145,7 +151,7 @@ if (main) {
   document.addEventListener('vela:list', markMovable)
   document.addEventListener('dragstart', startDrag)
   document.addEventListener('vela:before-list-refresh', event => {
-    if (pendingDrops) event.preventDefault()
+    if (pendingDrops || moveSources) event.preventDefault()
   })
   document.addEventListener('dragover', event => {
     if (internal(event)) {
@@ -166,8 +172,10 @@ if (main) {
       const target = moveTargetAt(event.target)
       const paths = moveSources
       event.preventDefault()
-      endDrag()
-      if (target) submitMove(paths, target.dataset.drop)
+      if (target) {
+        endDrag()
+        submitMove(paths, target.dataset.drop)
+      } else cancelDrag()
       return
     }
     if (!external(event)) return
@@ -190,5 +198,5 @@ if (main) {
   window.addEventListener('dragleave', event => {
     if (!event.relatedTarget) highlight(null)
   })
-  document.addEventListener('dragend', endDrag)
+  document.addEventListener('dragend', cancelDrag)
 }

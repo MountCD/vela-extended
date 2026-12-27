@@ -142,16 +142,75 @@ test('shows the ordinary move form on a conflict', async ({ page, velad }) => {
   expect(await (await page.request.get(velad.url + '/' + prefix + 'target/source')).text()).toBe('target/source');
 });
 
-test('uploaded entries become draggable after a list refresh', async ({ page, velad }) => {
-  const prefix = 'drag-refresh/';
-  await openDragFolder(page, velad, prefix, ['target/child']);
+async function dropUpload(page) {
   await page.locator('main').evaluate(element => {
     const dataTransfer = new DataTransfer();
     dataTransfer.items.add(new File(['new file'], 'new.txt'));
     element.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
   });
+}
+
+test('uploaded entries become draggable after a list refresh', async ({ page, velad }) => {
+  const prefix = 'drag-refresh/';
+  await openDragFolder(page, velad, prefix, ['target/child']);
+  await dropUpload(page);
   const file = row(page, prefix + 'new.txt');
   await expect(file).toHaveAttribute('draggable', 'true');
   await file.dragTo(row(page, prefix + 'target/'));
   await expect(row(page, prefix + 'target/new.txt')).toBeVisible();
 });
+
+for (const cancel of [false, true]) {
+  test(cancel ? 'canceling a drag resumes the deferred refresh' : 'an upload finishing during a drag does not cancel the move',
+    async ({ page, velad }) => {
+      const prefix = cancel ? 'drag-cancel-and-upload/' : 'drag-move-and-upload/';
+      await openDragFolder(page, velad, prefix, ['source', 'target/child']);
+      await page.evaluate(() => {
+        const send = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.send = function (body) {
+          const loaded = this.onload;
+          this.onload = event => { window.releaseDragUpload = () => loaded.call(this, event); };
+          send.call(this, body);
+        };
+      });
+      await dropUpload(page);
+      await expect.poll(() => page.evaluate(() => typeof window.releaseDragUpload)).toBe('function');
+
+      const source = row(page, prefix + 'source');
+      const target = row(page, prefix + 'target/');
+      const from = await source.boundingBox();
+      const to = await target.boundingBox();
+      await page.mouse.move(from.x + 6, from.y + 6);
+      await page.mouse.down();
+      try {
+        await page.mouse.move(to.x + 6, to.y + 6, { steps: 5 });
+        await page.mouse.move(to.x + 8, to.y + 8);
+        await expect(target).toHaveClass(/drop-target/);
+        await page.evaluate(() => {
+          document.addEventListener('vela:before-list-refresh', event => {
+            queueMicrotask(() => document.body.dataset.refreshBlocked = String(event.defaultPrevented));
+          }, { once: true });
+          window.releaseDragUpload();
+        });
+        await expect(page.locator('body')).toHaveAttribute('data-refresh-blocked', 'true');
+        await expect(target).toHaveClass(/drop-target/);
+        await expect(row(page, prefix + 'new.txt')).toHaveCount(0);
+
+        if (cancel) {
+          const header = await page.locator('header.site').boundingBox();
+          await page.mouse.move(header.x + 6, header.y + 6);
+        }
+      } finally {
+        await page.mouse.up();
+      }
+
+      if (cancel) {
+        await expect(row(page, prefix + 'new.txt')).toBeVisible();
+        await expect(source).toBeVisible();
+        await expect(page.locator('.drop-target')).toHaveCount(0);
+      } else {
+        await expect(row(page, prefix + 'target/source')).toBeVisible();
+        expect((await page.request.get(velad.url + '/' + prefix + 'new.txt')).status()).toBe(200);
+      }
+    });
+}
