@@ -22,7 +22,7 @@ entry below. Sessions of the final review end with `done`.
 | 02.1 Page contract | approved | 5327865–b2d45ac | [Review](../../reviews/02-1.md) |
 | 02.2 Upload queue | approved | 772134a–a73b600, bcf98d5, 49b07cd | [Review](../../reviews/02-2.md) |
 | 02.3 Dropping files and folders | approved | 6a07ca6–6a60b73, 8a9257d | [Review](../../reviews/02-3.md) |
-| 02.4 Dragging entries | open | | |
+| 02.4 Dragging entries | review | 39efba6–f6f95e9 | |
 | 02 plan review | open | | |
 | 03.1 Structure, configuration, database | open | | |
 | 03.2 Accounts and sessions | open | | |
@@ -66,6 +66,17 @@ entry below. Sessions of the final review end with `done`.
 None.
 
 ## Notes for later stages
+
+- 02.4: The original drag test was restored and failed on the absent
+  `draggable` attribute before implementation. Its assertions still run in
+  `drag.spec.js`. Internal drags submit a native form to the existing Move
+  handler. They use server-provided paths and keep the ordinary Move form
+  available for keyboard and touch. The synthetic cross-window test checks
+  that a destination without local drag state ignores the move payload.
+  The full Chromium run passed all 60 tests on retry. In the first run,
+  one existing upload test's Playwright route did not intercept its requests.
+  That test then passed three isolated runs. `make test` with `umask 0022`,
+  `make lint`, and `make check-neutrality` also passed.
 
 - 02.3 follow-up: The drop module defers list refresh while it reads accepted
   drops, including when a refresh fetch is already in flight. A notes-only
@@ -197,9 +208,9 @@ Newest first: `stage — note`.
 - 01.2 — Initial review. On clean commit 1236b1f, `make test`,
   `make lint`, `make check-neutrality` and `make test-webui` passed.
   The original drag test failed when the script was removed. The owner approved
-  moving it to 02.4.1. The original assertions are in
-  [drag.stage-2.4.1.js](../../test/webui/drag.stage-2.4.1.js). Task 02.4.1
-  restores Playwright discovery by renaming it to drag.spec.js. The four
+  moving it to 02.4.1. The original assertions are now in
+  [drag.spec.js](../../test/webui/drag.spec.js). Task 02.4.1
+  restored Playwright discovery by renaming the deferred test. The four
   active browser tests passed with scripts enabled and disabled.
   The only difference in the three anonymous fixtures is the CSS hash.
   The title still compares the display path with "/" for the root title.
