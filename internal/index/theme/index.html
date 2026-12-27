@@ -7,7 +7,7 @@
 {{end}}{{end}}<nav class="crumbs" aria-label="Breadcrumbs">
   {{- range $i, $c := .Breadcrumbs}}
   {{- if $i}}<span class="sep" aria-hidden="true">/</span>{{end}}
-  {{if $c.URL}}<a href="{{$c.URL}}">{{$c.Name}}</a>{{else}}<span>{{$c.Name}}</span>{{end}}
+  {{if $c.URL}}<a href="{{$c.URL}}"{{if $c.Can.Drop}} data-drop="{{$c.Prefix}}"{{end}}>{{$c.Name}}</a>{{else}}<span>{{$c.Name}}</span>{{end}}
   {{- end}}
 </nav>
 {{if .Description}}<p class="description">{{.Description}}</p>
@@ -16,21 +16,21 @@
 {{if .Session.Select}}<a class="button" data-select-all href="?path={{.Directory}}&amp;select=1&amp;all=1">Select all</a><a class="button" href="?path={{.Directory}}">Cancel</a>
 {{else}}{{if and .Can.Select (or .Dirs .Files)}}<a class="button" href="?path={{.Directory}}&amp;select=1">Select</a>{{end}}
 {{if .Can.NewDirectory}}<a class="button" href="/_vela/directory/new?directory={{.Directory}}">New directory</a>{{end}}
-<a class="button button-primary" href="/_vela/upload?directory={{.Directory}}">Upload</a>{{end}}
+<a class="button button-primary" data-upload href="/_vela/upload?directory={{.Directory}}">Upload</a>{{end}}
 </div>
-<form id="bulk" method="post" action="/_vela/bulk" data-directory="{{.Directory}}" data-visibility="{{.Session.Visibility}}" data-prefix="{{.Session.Prefix}}">
+<form id="bulk" method="post" action="/_vela/bulk" data-directory="{{.Directory}}" data-visibility="{{.Session.Visibility}}" data-max-bytes="{{.Session.MaxUpload}}">
 <input type="hidden" name="csrf" value="{{.Session.CSRF}}">
 <input type="hidden" name="directory" value="{{.Directory}}">
 </form>
 {{end}}{{if or .Dirs .Files (and .Can.Upload .Parent)}}
 <ul class="entries">
   {{- if .Parent}}
-  <li class="entry parent">
+  <li class="entry parent"{{if .ParentCan.Drop}} data-drop="{{.ParentPrefix}}"{{end}}>
     <a href="{{.Parent}}" title="Parent directory">{{icon "parent"}}<span class="name">..</span></a>
   </li>
   {{- end}}
   {{- range .Dirs}}
-  <li class="entry dir{{if .Can.Select}} managed" data-path="{{.Path}}{{end}}">
+  <li class="entry dir{{if .Can.Select}} managed{{end}}{{if .Can.Move}}" data-path="{{.Path}}{{end}}"{{if .Can.Drop}} data-drop="{{.Path}}"{{end}}>
 {{if .Can.Select}}{{if $.Session.Select}}    <input type="checkbox" {{if $.Session.All}}checked{{end}} name="selected" value="{{.Path}}" form="bulk" aria-label="Select {{.Name}}">
 {{end}}{{end}}    {{if .Flags}}<span class="link">{{template "dir-link" .}}{{range .Flags}}{{flagIcon .}}{{end}}</span>{{else}}{{template "dir-link" .}}{{end}}
     {{- if or .Title .Description}}
@@ -43,7 +43,7 @@
   </li>
   {{- end}}
   {{- range .Files}}
-  <li class="entry file kind-{{.Kind}}{{if .Can.Select}} managed" data-path="{{.Path}}{{end}}">
+  <li class="entry file kind-{{.Kind}}{{if .Can.Select}} managed{{end}}{{if .Can.Move}}" data-path="{{.Path}}{{end}}">
 {{if .Can.Select}}{{if $.Session.Select}}    <input type="checkbox" {{if $.Session.All}}checked{{end}} name="selected" value="{{.Path}}" form="bulk" aria-label="Select {{.Name}}">
 {{end}}{{end}}    {{if .Flags}}<span class="link">{{template "file-link" .}}{{range .Flags}}{{flagIcon .}}{{end}}</span>{{else}}{{template "file-link" .}}{{end}}
     {{- if or .Title .Description .Tags}}
@@ -68,7 +68,7 @@
 {{if .Bulk.EditMetadata}}<button class="button" form="bulk" name="action" value="metadata">Metadata</button>{{end}}
 {{if .Bulk.EditVisibility}}<button class="button" form="bulk" name="action" value="visibility">Visibility</button>{{end}}
 {{if .Bulk.Trash}}<button class="button" form="bulk" name="action" value="trash">Move to trash</button>{{end}}
-</div>{{end}}{{end}}
+</div>{{end}}{{end}}{{if and .Can.Select .Session.Select}}<script type="module" src="{{asset "selection.js"}}"></script>{{end}}{{if .Can.Upload}}<script type="module" src="{{asset "upload.js"}}"></script>{{end}}{{if or .Can.Drop .Can.Upload}}<script type="module" src="{{asset "drag-drop.js"}}"></script>{{end}}
 {{end}}
 
 {{define "dir-link"}}<a href="{{.URL}}">{{icon "folder"}}<span class="name">{{.Name}}/</span></a>{{end}}
