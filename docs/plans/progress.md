@@ -23,7 +23,7 @@ entry below. Sessions of the final review end with `done`.
 | 02.2 Upload queue | approved | 772134a–a73b600, bcf98d5, 49b07cd | [Review](../../reviews/02-2.md) |
 | 02.3 Dropping files and folders | approved | 6a07ca6–6a60b73, 8a9257d | [Review](../../reviews/02-3.md) |
 | 02.4 Dragging entries | approved | 39efba6–f6f95e9, 966b866 | [Review](../../reviews/02-4.md) |
-| 02 plan review | open | | |
+| 02 plan review | changes required | 0367638–87bd480 | [Review](../../reviews/02-plan.md) |
 | 03.1 Structure, configuration, database | open | | |
 | 03.2 Accounts and sessions | open | | |
 | 03.3 Pages for sign-in and setup | open | | |
