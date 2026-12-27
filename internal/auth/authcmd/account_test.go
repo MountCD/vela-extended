@@ -155,6 +155,10 @@ func TestCredentialChangesAndRevocation(t *testing.T) {
 	}
 	assertSignedOut(t, accounts, otherToken)
 	_, otherToken = signIn(t, accounts, "alice", firstPassword)
+	beforeRotation, err := db.Credentials(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
 	newToken, err := accounts.ChangePassword(ctx, token, account.ChangePasswordInput{
 		CurrentPassword: firstPassword, NewPassword: secondPassword, ConfirmPassword: secondPassword, IP: accountTestIP,
 	})
@@ -163,6 +167,10 @@ func TestCredentialChangesAndRevocation(t *testing.T) {
 	}
 	if newToken == token {
 		t.Fatal("password change reused the token")
+	}
+	afterRotation, err := db.Credentials(ctx, "alice")
+	if err != nil || afterRotation.Generation != beforeRotation.Generation+1 {
+		t.Fatalf("password rotation must advance generation once: %v", err)
 	}
 	assertSignedOut(t, accounts, token)
 	assertSignedOut(t, accounts, otherToken)
@@ -323,20 +331,39 @@ func (r beforeCredentialWrite) ChangeCredentials(ctx context.Context, tokenHash 
 }
 
 func TestRevocationRejectsStaleCredentialWrite(t *testing.T) {
-	ctx := t.Context()
-	db := openAccountTestStore(t)
-	accounts := account.New(db, time.Now)
-	_, _, token := activateAccount(t, accounts, "alice")
-	racing := account.New(beforeCredentialWrite{Store: db, afterVerify: func() {
-		if err := accounts.SignOut(ctx, token); err != nil {
-			t.Fatal(err)
+	for _, keepSession := range []bool{false, true} {
+		name := "current session deleted"
+		if keepSession {
+			name = "generation advances with current session retained"
 		}
-	}}, time.Now)
-	if err := racing.ChangeUsername(ctx, token, "newname", firstPassword, accountTestIP); !errors.Is(err, account.ErrNotSignedIn) {
-		t.Fatalf("stale credential update: %v", err)
-	}
-	if _, err := accounts.Info(ctx, "alice"); err != nil {
-		t.Fatalf("revoked session renamed account: %v", err)
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			db := openAccountTestStore(t)
+			accounts := account.New(db, time.Now)
+			user, current, token := activateAccount(t, accounts, "alice")
+			racing := account.New(beforeCredentialWrite{Store: db, afterVerify: func() {
+				var err error
+				if keepSession {
+					err = accounts.RevokeOthers(ctx, user.ID, current.ID)
+				} else {
+					err = accounts.SignOut(ctx, token)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+			}}, time.Now)
+			if err := racing.ChangeUsername(ctx, token, "newname", firstPassword, accountTestIP); !errors.Is(err, account.ErrNotSignedIn) {
+				t.Fatalf("stale credential update: %v", err)
+			}
+			if _, err := accounts.Info(ctx, "alice"); err != nil {
+				t.Fatalf("stale snapshot renamed account: %v", err)
+			}
+			if keepSession {
+				if _, _, err := accounts.Resolve(ctx, token); err != nil {
+					t.Fatalf("generation advance unexpectedly invalidated current session: %v", err)
+				}
+			}
+		})
 	}
 }
 
@@ -376,5 +403,78 @@ func TestAdministrativeGenerationAndStatus(t *testing.T) {
 	}
 	if _, _, err := accounts.SignIn(ctx, account.SignInInput{Username: "alice", Password: initial, IP: accountTestIP}); !errors.Is(err, account.ErrInvalidCredentials) {
 		t.Fatalf("enable revived a reset password: %v", err)
+	}
+}
+
+func TestAccountStatusOperationMatrix(t *testing.T) {
+	ctx := t.Context()
+	db := openAccountTestStore(t)
+	accounts := account.New(db, time.Now)
+	_, _, full := activateAccount(t, accounts, "alice")
+	_, other := signIn(t, accounts, "alice", firstPassword)
+	before, err := db.Credentials(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, temp, err := accounts.ResetPassword(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := db.Credentials(ctx, "alice")
+	if err != nil || after.Generation != before.Generation+1 || after.User.TemporaryExpiresAt == nil {
+		t.Fatalf("reset did not return active account to pending: %v", err)
+	}
+	assertSignedOut(t, accounts, full)
+	assertSignedOut(t, accounts, other)
+	_, setup := signIn(t, accounts, "alice", temp)
+	if _, err = accounts.SetDisabled(ctx, "alice", true); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		status, token, password            string
+		allowSetup, allowFull, allowSignIn bool
+	}{
+		{"disabled", setup, temp, false, false, false},
+		{"pending", "", temp, true, false, true},
+		{"active", "", firstPassword, false, true, true},
+	} {
+		if tc.status == "pending" {
+			if _, err = accounts.SetDisabled(ctx, "alice", false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		session, issued, signInErr := accounts.SignIn(ctx, account.SignInInput{
+			Username: "alice", Password: tc.password, IP: accountTestIP,
+		})
+		if tc.allowSignIn {
+			if signInErr != nil {
+				t.Fatalf("%s sign-in: %v", tc.status, signInErr)
+			}
+			tc.token = issued
+		} else if !errors.Is(signInErr, account.ErrInvalidCredentials) {
+			t.Fatalf("%s sign-in: %v", tc.status, signInErr)
+		}
+		_, _, fullErr := accounts.Resolve(ctx, tc.token)
+		_, _, setupErr := accounts.ResolveSetup(ctx, tc.token)
+		if (fullErr == nil) != tc.allowFull || (setupErr == nil) != tc.allowSetup {
+			t.Fatalf("%s resolution: full %v, setup %v", tc.status, fullErr, setupErr)
+		}
+		if !tc.allowFull {
+			if err = accounts.ChangeUsername(ctx, tc.token, "alice2", tc.password, accountTestIP); !errors.Is(err, account.ErrNotSignedIn) {
+				t.Fatalf("%s rename: %v", tc.status, err)
+			}
+			if _, err = accounts.ChangePassword(ctx, tc.token, account.ChangePasswordInput{
+				CurrentPassword: tc.password, NewPassword: secondPassword, ConfirmPassword: secondPassword, IP: accountTestIP,
+			}); !errors.Is(err, account.ErrNotSignedIn) {
+				t.Fatalf("%s password change: %v", tc.status, err)
+			}
+		} else if session.Kind != "full" {
+			t.Fatal("active account did not receive a full session")
+		}
+		in := account.SetupInput{Password: firstPassword, ConfirmPassword: firstPassword, IP: accountTestIP}
+		if _, _, err = accounts.FinishSetup(ctx, tc.token, in); tc.allowSetup && err != nil ||
+			!tc.allowSetup && !errors.Is(err, account.ErrNotSignedIn) {
+			t.Fatalf("%s setup: %v", tc.status, err)
+		}
 	}
 }
