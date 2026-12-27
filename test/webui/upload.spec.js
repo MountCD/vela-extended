@@ -209,3 +209,27 @@ test('a partial upload into a virtual directory keeps the error and removes the 
   await expect(page.locator('main > .empty')).toHaveCount(0);
   await expect(page).toHaveURL(url);
 });
+
+test('retry after signing in again uses the new session for the entire queue', async ({ page, velad }) => {
+  await openFolder(page, velad, 'new-session');
+  const other = await page.context().newPage();
+  await other.goto(velad.url + '/new-session/');
+  await other.getByRole('button', { name: 'sign out' }).click();
+  await expect(other.getByRole('link', { name: 'sign in' })).toBeVisible();
+
+  await pick(page, ['one', 'two', 'three', 'four']);
+  const expired = page.locator('.upload > div').filter({ hasText: 'Your session has ended.' });
+  await expect(expired).toHaveCount(3);
+  await expect(row(page, 'four')).toContainText('Waiting');
+  await page.getByRole('button', { name: 'Retry one' }).click();
+  await expect(row(page, 'one')).toContainText('Your session has ended.');
+  await expect(row(page, 'four')).toContainText('Waiting');
+
+  await velad.signIn(other, await velad.key({ scope: 'rw', prefix: 'new-session/' }));
+  await expect(other.locator('#bulk')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Retry one' }).click();
+  await expect(row(page, 'four')).toContainText('Uploaded');
+  await expect(row(page, 'one')).toContainText('Uploaded');
+  await expect(page.locator('[data-path="new-session/one"]')).toBeVisible();
+  await expect(page.locator('[data-path="new-session/four"]')).toBeVisible();
+});

@@ -5,6 +5,9 @@ const limit = Number(form?.dataset.maxBytes)
 const queue = []
 let running = 0
 let paused = false
+let reconnecting = false
+let uploadForm = form
+const signedOut = 'Your session has ended. Sign in again, then retry.'
 let panel
 let summary
 let dirty = false
@@ -15,15 +18,19 @@ function confirmLeave(event) {
   event.returnValue = true
 }
 
+async function fetchPage() {
+  const response = await fetch(location.pathname + location.search, { credentials: 'same-origin' })
+  if (!response.ok) throw new Error()
+  return { html: new DOMParser().parseFromString(await response.text(), 'text/html'), response }
+}
+
 async function refresh() {
   if (refreshing || !dirty) return
   refreshing = true
   dirty = false
-  const selector = 'main > .entries, main > .empty'
   try {
-    const response = await fetch(location.pathname + location.search, { credentials: 'same-origin' })
-    if (!response.ok) throw new Error()
-    const html = new DOMParser().parseFromString(await response.text(), 'text/html')
+    const { html, response } = await fetchPage()
+    const selector = 'main > .entries, main > .empty'
     const list = html.querySelector(selector)
     const current = document.querySelector(selector)
     if (!list || !current) throw new Error()
@@ -31,10 +38,7 @@ async function refresh() {
       dirty = true
       return
     }
-    if (response.redirected && !panel.querySelector('div:not([data-success])')) {
-      location.replace(response.url)
-      return
-    }
+    if (response.redirected && !panel.querySelector('div:not([data-success])')) return location.replace(response.url)
     const { scrollX, scrollY } = window
     // An empty folder can have both a parent row and an empty notice.
     const notice = list.matches('.entries') && list.nextElementSibling?.matches('.empty') && list.nextElementSibling
@@ -46,12 +50,11 @@ async function refresh() {
     document.dispatchEvent(new CustomEvent('vela:list'))
     panel.querySelector('a')?.remove()
   } catch {
-    if (!panel.querySelector('a')) {
-      const link = document.createElement('a')
-      link.href = location.href
-      link.textContent = 'Refresh list'
-      panel.append(link)
-    }
+    if (panel.querySelector('a')) return
+    const link = document.createElement('a')
+    link.href = location.href
+    link.textContent = 'Refresh list'
+    panel.append(link)
   } finally {
     refreshing = false
     if (!running && !queue.length && dirty) refresh()
@@ -61,8 +64,7 @@ async function refresh() {
 function formatSize(bytes) {
   if (bytes < 1024) return bytes + ' B'
   const units = ['KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB']
-  let unit = 0
-  bytes /= 1024
+  let unit = -1
   while (bytes >= 1024 && unit < units.length - 1) {
     bytes /= 1024
     unit++
@@ -71,7 +73,6 @@ function formatSize(bytes) {
 }
 
 function showPanel() {
-  if (panel) return
   panel = document.createElement('section')
   panel.className = 'upload'
   const heading = document.createElement('h2')
@@ -82,10 +83,7 @@ function showPanel() {
   toolbar.after(panel)
 }
 
-function active(state) {
-  return state === 'uploading' || state === 'saving'
-}
-
+const active = state => state === 'uploading' || state === 'saving'
 function transition(item, state, text) {
   const previous = item.state
   if (active(previous) && !active(state)) running--
@@ -129,7 +127,7 @@ function finish(item, request) {
   const result = request.response?.results?.[0]
   if (request.status === 401 && request.response?.error?.code === 'signed_out') {
     paused = true
-    transition(item, 'failed', 'Your session has ended. Sign in again, then retry.')
+    transition(item, 'failed', signedOut)
   } else if (request.status === 200 && result?.success === true) {
     transition(item, 'done', 'Uploaded')
   } else if (request.status === 200 && result?.code === 'exists') {
@@ -150,7 +148,7 @@ function start(item) {
   request.open('POST', '/_vela/upload')
   request.responseType = 'json'
   request.setRequestHeader('Accept', 'application/json')
-  request.setRequestHeader('X-Vela-CSRF', form.elements.csrf.value)
+  request.setRequestHeader('X-Vela-CSRF', uploadForm.elements.csrf.value)
   request.upload.onprogress = event => {
     if (item.state !== 'uploading' || !event.lengthComputable) return
     const percent = Math.floor(event.loaded * 100 / event.total)
@@ -170,14 +168,31 @@ function start(item) {
   request.send(data)
 }
 
-function action(item) {
+async function resume() {
+  if (reconnecting) return false
+  reconnecting = true
+  try {
+    const { html } = await fetchPage()
+    const fresh = html.querySelector('#bulk')
+    if (!fresh?.elements.csrf?.value || fresh.dataset.directory !== form.dataset.directory) return false
+    uploadForm = fresh
+    paused = false
+    return true
+  } catch {
+    return false
+  } finally {
+    reconnecting = false
+  }
+}
+
+async function action(item) {
   if (item.state === 'waiting') {
     queue.splice(queue.indexOf(item), 1)
     transition(item, 'canceled', 'Canceled')
   } else if (item.state === 'uploading') {
     item.request.abort()
   } else if (item.state === 'canceled' || item.state === 'failed' && !item.final) {
-    paused = false
+    if (paused && !(await resume())) return
     enqueue(item)
     startNext()
   }
@@ -191,10 +206,8 @@ function enqueue(item) {
 
 function addFiles(files) {
   if (!files.length) return
-  showPanel()
-  if (!summary.textContent) {
-    summary.textContent = 'Uploading ' + files.length + (files.length === 1 ? ' file' : ' files')
-  }
+  if (!panel) showPanel()
+  if (!summary.textContent) summary.textContent = 'Uploading ' + files.length + (files.length === 1 ? ' file' : ' files')
   for (const { file, directory } of files) {
     const item = {
       file, directory,
@@ -209,9 +222,7 @@ function addFiles(files) {
     if (file.size > limit) {
       item.final = true
       transition(item, 'failed', 'The file is larger than the upload limit of ' + formatSize(limit) + '.')
-    } else {
-      enqueue(item)
-    }
+    } else enqueue(item)
   }
   startNext()
 }
