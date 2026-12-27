@@ -17,6 +17,7 @@ import (
 var accountTestIP = netip.MustParseAddr("192.0.2.1")
 
 const firstPassword = "a new password for testing"
+const secondPassword = "a second password for testing"
 
 func openAccountTestStore(t *testing.T) *store.Store {
 	t.Helper()
@@ -123,6 +124,87 @@ func TestSetupExpiryAndRollback(t *testing.T) {
 	}
 	if _, _, err := accounts.SignIn(ctx, account.SignInInput{Username: "alice", Password: temporary, IP: accountTestIP}); !errors.Is(err, account.ErrInvalidCredentials) {
 		t.Fatalf("expired password: %v", err)
+	}
+}
+
+func TestCredentialChangesAndRevocation(t *testing.T) {
+	ctx := t.Context()
+	db := openAccountTestStore(t)
+	accounts := account.New(db, time.Now)
+	user, current, token := activateAccount(t, accounts, "alice")
+	other, otherToken := signIn(t, accounts, "alice", firstPassword)
+	before, err := db.Credentials(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = accounts.ChangeUsername(ctx, token, "ALICE", firstPassword, accountTestIP); err != nil {
+		t.Fatal(err)
+	}
+	renamed, err := db.Credentials(ctx, "alice")
+	if err != nil || renamed.Generation != before.Generation || renamed.User.Username != "ALICE" {
+		t.Fatalf("case-only rename changed identity or generation: %v", err)
+	}
+	if err = accounts.RevokeSession(ctx, "another-user", other.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = accounts.Resolve(ctx, otherToken); err != nil {
+		t.Fatal("rename or another user revoked a session", err)
+	}
+	if err = accounts.RevokeOthers(ctx, user.ID, current.ID); err != nil {
+		t.Fatal(err)
+	}
+	assertSignedOut(t, accounts, otherToken)
+	_, otherToken = signIn(t, accounts, "alice", firstPassword)
+	newToken, err := accounts.ChangePassword(ctx, token, account.ChangePasswordInput{
+		CurrentPassword: firstPassword, NewPassword: secondPassword, ConfirmPassword: secondPassword, IP: accountTestIP,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if newToken == token {
+		t.Fatal("password change reused the token")
+	}
+	assertSignedOut(t, accounts, token)
+	assertSignedOut(t, accounts, otherToken)
+	if _, session, resolveErr := accounts.Resolve(ctx, newToken); resolveErr != nil || session.ID != current.ID {
+		t.Fatalf("password change replaced the current session ID: %v", resolveErr)
+	}
+	sessions, err := accounts.Sessions(ctx, user.ID)
+	if err != nil || len(sessions) != 1 || sessions[0].ID != current.ID {
+		t.Fatalf("unexpected sessions after password change: %v, %v", sessions, err)
+	}
+	if _, err = accounts.SetDisabled(ctx, "alice", true); err != nil {
+		t.Fatal(err)
+	}
+	assertSignedOut(t, accounts, newToken)
+	if _, _, err = accounts.SignIn(ctx, account.SignInInput{Username: "alice", Password: secondPassword, IP: accountTestIP}); !errors.Is(err, account.ErrInvalidCredentials) {
+		t.Fatalf("disabled sign-in: %v", err)
+	}
+	if _, err = accounts.SetDisabled(ctx, "alice", false); err != nil {
+		t.Fatal(err)
+	}
+	assertSignedOut(t, accounts, newToken)
+	one, oneToken := signIn(t, accounts, "alice", secondPassword)
+	if err = accounts.RevokeSession(ctx, user.ID, one.ID); err != nil {
+		t.Fatal(err)
+	}
+	assertSignedOut(t, accounts, oneToken)
+	_, twoToken := signIn(t, accounts, "alice", secondPassword)
+	if err = accounts.SignOut(ctx, twoToken); err != nil {
+		t.Fatal(err)
+	}
+	assertSignedOut(t, accounts, twoToken)
+	_, lastToken := signIn(t, accounts, "alice", secondPassword)
+	if _, err = accounts.RevokeAll(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	assertSignedOut(t, accounts, lastToken)
+}
+
+func assertSignedOut(t *testing.T, accounts *account.Service, token string) {
+	t.Helper()
+	if _, _, err := accounts.Resolve(t.Context(), token); !errors.Is(err, account.ErrNotSignedIn) {
+		t.Fatalf("revoked session resolved: %v", err)
 	}
 }
 

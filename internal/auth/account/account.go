@@ -36,6 +36,7 @@ type Repository interface {
 	RevokeOthers(context.Context, string, string, func() time.Time, time.Duration) error
 	DeleteSession(context.Context, []byte) error
 	FinishSetup(context.Context, []byte, model.Credentials, string, string, []byte, func() time.Time, func(time.Time) model.Session) (model.Session, error)
+	ChangeCredentials(context.Context, []byte, model.Credentials, model.CredentialChange, func() time.Time, time.Duration) error
 	ChangeAccount(context.Context, string, model.AccountChange, func() time.Time) (model.User, error)
 }
 

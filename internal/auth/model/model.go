@@ -61,3 +61,9 @@ type AccountChange struct {
 	Disabled *bool
 	Password *TemporaryPassword
 }
+
+// CredentialChange describes either a rename or a password and token rotation.
+type CredentialChange struct {
+	Username, PasswordHash string
+	NewTokenHash           []byte
+}
