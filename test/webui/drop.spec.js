@@ -64,6 +64,7 @@ test('drops on the site header suppress browser navigation without uploading', a
 
 test('moving off a drop target and leaving the window clears the highlight', async ({ page, velad }) => {
   await openDropFolder(page, velad, 'drop-highlight');
+  await expect(page.locator('[data-path="drop-highlight/existing"]')).toHaveAttribute('draggable', 'true');
   const effects = await page.evaluate(() => {
     const dataTransfer = { types: ['Files'] };
     const over = element => {
