@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -166,6 +167,9 @@ func parseOrigin(value string, insecure bool) (*url.URL, error) {
 			return nil, errors.New("origin port must be between 1 and 65535")
 		}
 	}
+	if !validOriginHost(u) {
+		return nil, errors.New("origin host must be an ASCII DNS name or a standard IP literal")
+	}
 	if !insecure {
 		if u.Scheme != "https" {
 			return nil, errors.New("must use https")
@@ -179,6 +183,31 @@ func parseOrigin(value string, insecure bool) (*url.URL, error) {
 		return nil, errors.New("in insecure mode must use http on a loopback host")
 	}
 	return u, nil
+}
+
+var (
+	dnsLabel      = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+	numericSuffix = regexp.MustCompile(`^(?:[0-9]+|0[xX][0-9A-Fa-f]*)$`)
+)
+
+func validOriginHost(u *url.URL) bool {
+	host := u.Hostname()
+	bracketed := strings.HasPrefix(u.Host, "[")
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.Zone() == "" && bracketed == ip.Is6()
+	}
+	host = strings.TrimSuffix(host, ".")
+	labels := strings.Split(host, ".")
+	// Browsers interpret numeric final labels as IPv4, including obsolete forms.
+	if bracketed || len(host) > 253 || numericSuffix.MatchString(labels[len(labels)-1]) {
+		return false
+	}
+	for _, label := range labels {
+		if !dnsLabel.MatchString(label) {
+			return false
+		}
+	}
+	return true
 }
 
 func canonicalHost(host string) string {
