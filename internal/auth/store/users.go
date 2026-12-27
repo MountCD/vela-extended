@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"time"
 
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+
 	"go.xchunk.org/vela/internal/auth/model"
 )
 
@@ -58,7 +61,7 @@ func (s *Store) List(ctx context.Context) ([]model.User, error) {
 func (s *Store) InsertUser(ctx context.Context, user model.User, passwordHash string, now time.Time) error {
 	_, err := s.db.ExecContext(ctx, "INSERT INTO users(id,username,password_hash,temporary_expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?)", user.ID, user.Username, passwordHash, user.TemporaryExpiresAt.UnixMilli(), now.UnixMilli(), now.UnixMilli())
 	if err != nil {
-		return fmt.Errorf("create user: %w", err)
+		return usernameError("create user", err)
 	}
 	return nil
 }
@@ -78,4 +81,12 @@ func (s *Store) Credentials(ctx context.Context, username string) (model.Credent
 		user.TemporaryExpiresAt = &t
 	}
 	return credential, nil
+}
+
+func usernameError(operation string, err error) error {
+	var sqliteErr *sqlite.Error
+	if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
+		return model.ErrUsernameTaken
+	}
+	return fmt.Errorf("%s: %w", operation, err)
 }

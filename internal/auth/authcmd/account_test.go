@@ -16,6 +16,8 @@ import (
 
 var accountTestIP = netip.MustParseAddr("192.0.2.1")
 
+const firstPassword = "a new password for testing"
+
 func openAccountTestStore(t *testing.T) *store.Store {
 	t.Helper()
 	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "db", "auth.sqlite"))
@@ -44,6 +46,84 @@ func prepareAccount(t *testing.T, accounts *account.Service, username string) (a
 		t.Fatal(err)
 	}
 	return user, temporary
+}
+
+func activateAccount(t *testing.T, accounts *account.Service, username string) (account.User, account.Session, string) {
+	t.Helper()
+	user, temporary := prepareAccount(t, accounts, username)
+	_, setupToken := signIn(t, accounts, username, temporary)
+	session, token, err := accounts.FinishSetup(t.Context(), setupToken, account.SetupInput{
+		Password: firstPassword, ConfirmPassword: firstPassword, IP: accountTestIP,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return user, session, token
+}
+
+func TestSessionExpiryAndActivity(t *testing.T) {
+	ctx := t.Context()
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := start
+	accounts := account.NewWithSessionLimits(openAccountTestStore(t), func() time.Time { return now }, 2*time.Hour, 5*time.Hour)
+	_, full, token := activateAccount(t, accounts, "alice")
+	if full.ExpiresAt != start.Add(5*time.Hour) || len(full.UserAgent) != 199 {
+		t.Fatalf("unexpected full session metadata: %+v", full)
+	}
+	for _, tc := range []struct {
+		advance, seen time.Duration
+	}{
+		{59 * time.Minute, 0},
+		{time.Hour, time.Hour},
+		{time.Hour + time.Minute, time.Hour},
+		{3 * time.Hour, 3 * time.Hour},
+		{4 * time.Hour, 4 * time.Hour},
+	} {
+		now = start.Add(tc.advance)
+		_, session, err := accounts.Resolve(ctx, token)
+		if err != nil || session.LastSeenAt != start.Add(tc.seen) {
+			t.Fatalf("resolve at %v: last seen %v, error %v", tc.advance, session.LastSeenAt, err)
+		}
+	}
+	now = start.Add(5 * time.Hour)
+	if _, _, err := accounts.Resolve(ctx, token); !errors.Is(err, account.ErrNotSignedIn) {
+		t.Fatalf("absolute expiry: %v", err)
+	}
+	_, token = signIn(t, accounts, "alice", firstPassword)
+	now = now.Add(2*time.Hour + time.Millisecond)
+	if _, _, err := accounts.Resolve(ctx, token); !errors.Is(err, account.ErrNotSignedIn) {
+		t.Fatalf("idle expiry: %v", err)
+	}
+}
+
+func TestSetupExpiryAndRollback(t *testing.T) {
+	ctx := t.Context()
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	db := openAccountTestStore(t)
+	accounts := account.New(db, func() time.Time { return now })
+	alice, temporary := prepareAccount(t, accounts, "alice")
+	prepareAccount(t, accounts, "occupied")
+	now = alice.TemporaryExpiresAt.Add(-time.Minute)
+	initial, token := signIn(t, accounts, "alice", temporary)
+	if !initial.ExpiresAt.Equal(*alice.TemporaryExpiresAt) {
+		t.Fatal("setup expiration extends beyond the temporary password")
+	}
+	in := account.SetupInput{Username: "OCCUPIED", Password: firstPassword, ConfirmPassword: firstPassword, IP: accountTestIP}
+	if _, _, err := accounts.FinishSetup(ctx, token, in); !errors.Is(err, account.ErrUsernameTaken) {
+		t.Fatalf("setup name collision: %v", err)
+	}
+	if _, _, err := accounts.ResolveSetup(ctx, token); err != nil {
+		t.Fatal("name collision revoked the setup session", err)
+	}
+	signIn(t, accounts, "alice", temporary)
+	now = *alice.TemporaryExpiresAt
+	in.Username = "alice"
+	if _, _, err := accounts.FinishSetup(ctx, token, in); !errors.Is(err, account.ErrNotSignedIn) {
+		t.Fatalf("expired setup: %v", err)
+	}
+	if _, _, err := accounts.SignIn(ctx, account.SignInInput{Username: "alice", Password: temporary, IP: accountTestIP}); !errors.Is(err, account.ErrInvalidCredentials) {
+		t.Fatalf("expired password: %v", err)
+	}
 }
 
 type beforeSessionWrite struct {

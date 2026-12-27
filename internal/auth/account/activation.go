@@ -2,34 +2,65 @@ package account
 
 import (
 	"context"
-	"errors"
-	"unicode/utf8"
+	"crypto/subtle"
+	"net/netip"
+	"time"
+
+	"go.xchunk.org/vela/internal/auth/model"
 )
 
-// Activate consumes a temporary session and replaces the password and optional
-// login in one transaction. A successful setup requires a fresh login.
-func (s *Service) Activate(ctx context.Context, token, username, password string) error {
-	if username != "" && !validUsername.MatchString(username) {
-		return ErrInvalidUsername
-	}
-	if !utf8.ValidString(password) || utf8.RuneCountInString(password) < 15 || len(password) > 1024 {
-		return errors.New("password must contain at least 15 characters and at most 1024 bytes")
-	}
+// SetupInput carries the requested account credentials and trusted client address.
+type SetupInput struct {
+	Username, Password, ConfirmPassword string
+	IP                                  netip.Addr
+}
+
+// FinishSetup replaces temporary credentials and issues a full session atomically.
+func (s *Service) FinishSetup(ctx context.Context, token string, in SetupInput) (Session, string, error) {
 	tokenHash := sessionHash(token)
-	previous, err := s.repo.SetupCredentials(ctx, tokenHash, s.now())
+	previous, setup, err := s.repo.SessionCredentials(ctx, tokenHash, "setup", s.now, s.idle, false)
 	if err != nil {
-		return err
+		return Session{}, "", err
 	}
-	same, _, err := (Hasher{}).Verify(ctx, password, previous.PasswordHash)
+	username := in.Username
+	if username == "" {
+		username = previous.User.Username
+	}
+	if !validUsername.MatchString(username) {
+		return Session{}, "", ErrInvalidUsername
+	}
+	if err = checkConfirmed(in.Password, in.ConfirmPassword, username); err != nil {
+		return Session{}, "", err
+	}
+	if err = s.allowPassword(in.IP, previous.User.Username); err != nil {
+		return Session{}, "", err
+	}
+	same, _, err := (Hasher{}).Verify(ctx, in.Password, previous.PasswordHash)
 	if err != nil {
-		return err
+		return Session{}, "", err
 	}
 	if same {
-		return errors.New("choose a different password")
+		return Session{}, "", ErrWeakPassword{"Choose a different password."}
 	}
-	hash, err := (Hasher{}).Hash(ctx, password)
+	hash, err := (Hasher{}).Hash(ctx, in.Password)
 	if err != nil {
+		return Session{}, "", err
+	}
+	newToken := randomToken()
+	session, err := s.repo.FinishSetup(ctx, tokenHash, previous, username, hash, sessionHash(newToken), s.now,
+		func(now time.Time) model.Session { return s.newFullSession(previous.User.ID, setup.UserAgent, now) })
+	if err != nil {
+		return Session{}, "", err
+	}
+	return session, newToken, nil
+}
+
+func checkConfirmed(password, confirmation, username string) error {
+	if err := CheckNew(password, username); err != nil {
 		return err
 	}
-	return s.repo.Activate(ctx, previous.User.ID, username, tokenHash, hash, s.now)
+	if subtle.ConstantTimeCompare([]byte(password), []byte(confirmation)) != 1 {
+		return ErrWeakPassword{"The passwords do not match."}
+	}
+	return nil
 }

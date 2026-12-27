@@ -77,12 +77,19 @@ func TestActivation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = accounts.Activate(ctx, token, "alice2", temp); err == nil {
+	if _, _, err = accounts.FinishSetup(ctx, token, account.SetupInput{Username: "alice2", Password: temp, ConfirmPassword: temp}); err == nil {
 		t.Fatal("temporary password reused")
 	}
 	const password = "a new password for testing"
-	if err = accounts.Activate(ctx, token, "alice2", password); err != nil {
+	_, fullToken, err := accounts.FinishSetup(ctx, token, account.SetupInput{Username: "alice2", Password: password, ConfirmPassword: password})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if active, _, resolveErr := accounts.Resolve(ctx, fullToken); resolveErr != nil || active.ID != user.ID {
+		t.Fatal("setup did not return a full session", resolveErr)
+	}
+	if _, _, err = accounts.ResolveSetup(ctx, token); !errors.Is(err, model.ErrNotSignedIn) {
+		t.Fatal("setup session was not consumed", err)
 	}
 	if _, _, err = accounts.Resolve(ctx, token); !errors.Is(err, model.ErrNotSignedIn) {
 		t.Fatal("setup session still usable")
