@@ -175,8 +175,13 @@ func healthcheck(ctx context.Context, listen string) error {
 		return fmt.Errorf("invalid listen address: %w", err)
 	}
 	loopback := "127.0.0.1"
-	if ip := net.ParseIP(host); ip != nil && ip.To4() == nil {
-		loopback = "::1"
+	if ip := net.ParseIP(host); ip != nil {
+		switch {
+		case ip.IsLoopback():
+			loopback = ip.String()
+		case ip.To4() == nil:
+			loopback = "::1"
+		}
 	}
 	target := "http://" + net.JoinHostPort(loopback, port) + "/healthz"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)

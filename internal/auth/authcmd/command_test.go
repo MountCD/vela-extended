@@ -87,9 +87,19 @@ func TestBackupRequiresSourceAndPreservesAccount(t *testing.T) {
 }
 
 func TestServeHealthcheckAndSocketCleanup(t *testing.T) {
+	for _, host := range []string{"127.0.0.1", "127.0.0.2"} {
+		t.Run(host, func(t *testing.T) { testServeHealthcheckAndSocketCleanup(t, host) })
+	}
+}
+
+func testServeHealthcheckAndSocketCleanup(t *testing.T, host string) {
+	t.Helper()
 	env := commandEnv(t)
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := net.Listen("tcp", net.JoinHostPort(host, "0"))
 	if err != nil {
+		if host != "127.0.0.1" {
+			t.Skipf("secondary loopback address unavailable: %v", err)
+		}
 		t.Fatal(err)
 	}
 	env["VELA_AUTH_LISTEN"] = listener.Addr().String()
