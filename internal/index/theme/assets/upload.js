@@ -49,11 +49,9 @@ async function refresh() {
     document.dispatchEvent(new CustomEvent('vela:list'))
     panel.querySelector('a')?.remove()
   } catch {
-    if (panel.querySelector('a')) return
-    const link = document.createElement('a')
+    const link = panel.querySelector('a') ?? panel.appendChild(document.createElement('a'))
     link.href = location.href
     link.textContent = 'Refresh list'
-    panel.append(link)
   } finally {
     refreshing = false
     if (!running && !queue.length && dirty) refresh()
@@ -62,15 +60,11 @@ async function refresh() {
 
 function formatSize(bytes) {
   if (bytes < 1024) return bytes + ' B'
-  const units = ['KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB']
-  let unit = -1
-  while (bytes >= 1024 && unit < units.length - 1) {
+  for (const unit of ['KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB']) {
     bytes /= 1024
-    unit++
+    if (bytes < 1024 || unit === 'EiB') return bytes.toFixed(1) + ' ' + unit
   }
-  return bytes.toFixed(1) + ' ' + units[unit]
 }
-
 function showPanel() {
   panel = document.createElement('section')
   panel.className = 'upload'
@@ -81,7 +75,6 @@ function showPanel() {
   panel.append(heading, summary)
   toolbar.after(panel)
 }
-
 const active = state => state === 'uploading' || state === 'saving'
 function transition(item, state, text) {
   const previous = item.state
@@ -113,7 +106,6 @@ function transition(item, state, text) {
     startNext()
   }
 }
-
 function startNext() {
   while (!paused && running < 3 && queue.length) start(queue.shift())
   if (!running && !queue.length) {
@@ -203,15 +195,23 @@ function enqueue(item) {
   transition(item, 'waiting', 'Waiting')
   queue.push(item)
 }
+function displayPath(directory, filename) {
+  const current = form.dataset.directory.split('/').slice(0, -1)
+  const destination = directory.split('/')
+  const different = current.findIndex((segment, index) => segment !== destination[index])
+  const shared = different === -1 ? current.length : different
+  return '../'.repeat(current.length - shared) + destination.slice(shared).join('/') + filename
+}
 
-function addFiles(files) {
-  if (!files.length) return
+function addFiles({ files, notes }) {
+  if (!files.length && !notes.length) return
   if (!panel) showPanel()
-  if (!summary.textContent) summary.textContent = 'Uploading ' + files.length + (files.length === 1 ? ' file' : ' files')
+  for (const note of notes) panel.appendChild(document.createElement('p')).textContent = note
+  if (files.length && !summary.textContent) summary.textContent = 'Uploading ' + files.length + (files.length === 1 ? ' file' : ' files')
   for (const { file, directory } of files) {
     const item = {
       file, directory,
-      path: (directory + file.name).slice(form.dataset.directory.length),
+      path: displayPath(directory, file.name),
       row: document.createElement('div'),
       progress: document.createElement('progress'),
       message: document.createElement('span'),
@@ -219,31 +219,31 @@ function addFiles(files) {
     }
     item.button.className = 'button'
     item.button.addEventListener('click', () => action(item))
-    if (file.size > limit) {
+    const unreadable = !(file instanceof File)
+    if (unreadable || file.size > limit) {
       item.final = true
-      transition(item, 'failed', 'The file is larger than the upload limit of ' + formatSize(limit) + '.')
+      transition(item, 'failed', unreadable ? 'This file could not be read.' :
+        'The file is larger than the upload limit of ' + formatSize(limit) + '.')
     } else enqueue(item)
   }
   startNext()
 }
 
-if (form && toolbar) {
-  document.addEventListener('vela:upload', event => addFiles(event.detail.files))
-  if (picker) {
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.multiple = true
-    input.hidden = true
-    toolbar.append(input)
-    picker.addEventListener('click', event => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-      event.preventDefault()
-      input.click()
-    })
-    input.addEventListener('change', () => {
-      const files = Array.from(input.files, file => ({ file, directory: form.dataset.directory }))
-      input.value = ''
-      document.dispatchEvent(new CustomEvent('vela:upload', { detail: { files, notes: [] } }))
-    })
-  }
+if (form && toolbar) document.addEventListener('vela:upload', event => addFiles(event.detail))
+if (form && picker) {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.multiple = true
+  input.hidden = true
+  toolbar.append(input)
+  picker.addEventListener('click', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    event.preventDefault()
+    input.click()
+  })
+  input.addEventListener('change', () => {
+    const files = Array.from(input.files, file => ({ file, directory: form.dataset.directory }))
+    input.value = ''
+    document.dispatchEvent(new CustomEvent('vela:upload', { detail: { files, notes: [] } }))
+  })
 }
