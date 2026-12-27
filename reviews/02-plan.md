@@ -13,7 +13,7 @@ Independent reviewer: GPT-6.3 Astra, medium effort.
 - Suggestion: Keep the move token in sync with the renewed form after verifying
   the directory. Preserve the stale-response guard. Extend the second-tab
   sign-in test to move a newly uploaded row.
-- Status: open
+- Status: fixed (79ed4fd)
 
 ## P02-R2 [severity: medium] Cover the scripts-off UI contract
 
@@ -21,7 +21,7 @@ Independent reviewer: GPT-6.3 Astra, medium effort.
 - Problem: The scripts-off test covers the native upload form. It omits
   assertions for the absence of draggable rows and the upload panel.
 - Suggestion: Assert both on a populated writable page with scripts disabled.
-- Status: open
+- Status: fixed (860899e)
 
 ## P02-R3 [severity: low] Wait until the drag module is ready in the Firefox test
 
@@ -29,8 +29,14 @@ Independent reviewer: GPT-6.3 Astra, medium effort.
 - Problem: Synthetic drag events can run before the module attaches listeners.
   The sequence passed in Firefox after waiting for a draggable row.
 - Suggestion: Add that readiness check before the synthetic events.
-- Status: open
+- Status: fixed (b824097)
 
 The review used the existing Chromium, Firefox, network, refresh and MinIO
-results. `git diff --check` passed. The post-renewal move still needs a
-browser regression test.
+results. `git diff --check` passed.
+
+The follow-up reproduced the rejected move in Chromium before the fix and
+verified the successful move afterward. The live bulk form receives the
+renewed token when the corresponding list has been fetched and is ready to
+replace the old one. Each targeted Firefox case passed three times. All
+62 Chromium tests, `make test` with `umask 0022`, `make lint` and
+`make check-neutrality` passed. The follow-up is ready for a second review.
