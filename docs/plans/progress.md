@@ -21,7 +21,7 @@ entry below. Sessions of the final review end with `done`.
 | 01 plan review | approved | 573e763–18b0268 | [Follow-up](#notes-for-later-stages) |
 | 02.1 Page contract | approved | 5327865–b2d45ac | [Review](../../reviews/02-1.md) |
 | 02.2 Upload queue | approved | 772134a–a73b600, bcf98d5, 49b07cd | [Review](../../reviews/02-2.md) |
-| 02.3 Dropping files and folders | review | 6a07ca6–6a60b73, 8a9257d | |
+| 02.3 Dropping files and folders | approved | 6a07ca6–6a60b73, 8a9257d | [Review](../../reviews/02-3.md) |
 | 02.4 Dragging entries | open | | |
 | 02 plan review | open | | |
 | 03.1 Structure, configuration, database | open | | |
