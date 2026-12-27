@@ -24,7 +24,7 @@ entry below. Sessions of the final review end with `done`.
 | 02.3 Dropping files and folders | open | | |
 | 02.4 Dragging entries | open | | |
 | 02 plan review | open | | |
-| 03.1 Structure, configuration, database | review | 710b02d–8918375 | |
+| 03.1 Structure, configuration, database | review | 710b02d–5a76ae3 | |
 | 03.2 Accounts and sessions | open | | |
 | 03.3 Pages for sign-in and setup | open | | |
 | 03.4 OpenID Connect | open | | |
@@ -68,6 +68,13 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 03.1 Sol Medium follow-up: Backups use the same absolute destination
+  for file creation and SQLite. Origin validation accepts ASCII DNS names
+  and standard IP literals. Healthcheck uses the configured loopback IP.
+  Sol Medium confirmed closure on Linux. The literal filename regression
+  is Linux-compatible and skipped on Windows, where that filename is invalid.
+  The Go race suite, lint, and neutrality checks passed.
 
 - 03.1 review follow-up: Origin checks compare canonical IP literals and
   validate explicit ports. Backup opens an existing source read-only and
