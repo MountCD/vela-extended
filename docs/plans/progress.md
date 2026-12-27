@@ -24,7 +24,7 @@ entry below. Sessions of the final review end with `done`.
 | 02.3 Dropping files and folders | open | | |
 | 02.4 Dragging entries | open | | |
 | 02 plan review | open | | |
-| 03.1 Structure, configuration, database | review | 710b02d–5a76ae3 | |
+| 03.1 Structure, configuration, database | approved | 710b02d–5a76ae3 | [Sol follow-up](#notes-for-later-stages) |
 | 03.2 Accounts and sessions | open | | |
 | 03.3 Pages for sign-in and setup | open | | |
 | 03.4 OpenID Connect | open | | |
