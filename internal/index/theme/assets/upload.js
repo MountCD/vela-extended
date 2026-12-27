@@ -40,10 +40,12 @@ async function refresh() {
     }
     if (response.redirected && !panel.querySelector('div:not([data-success]), p:not([role=status])')) return location.replace(response.url)
     const { scrollX, scrollY } = window
+    const fresh = html.getElementById('bulk')
+    if (fresh?.dataset.directory === form.dataset.directory && fresh.elements.csrf?.value === uploadForm.elements.csrf.value)
+      form.elements.csrf.value = fresh.elements.csrf.value
     // An empty folder can have both a parent row and an empty notice.
     const notice = list.matches('.entries') && list.nextElementSibling?.matches('.empty') && list.nextElementSibling
-    const staleNotice = current.matches('.entries') && current.nextElementSibling?.matches('.empty')
-    if (staleNotice) current.nextElementSibling.remove()
+    if (current.matches('.entries') && current.nextElementSibling?.matches('.empty')) current.nextElementSibling.remove()
     current.replaceWith(list)
     if (notice) list.after(notice)
     window.scrollTo(scrollX, scrollY)
@@ -68,11 +70,10 @@ function formatSize(bytes) {
 function showPanel() {
   panel = document.createElement('section')
   panel.className = 'upload'
-  const heading = document.createElement('h2')
-  heading.textContent = 'Uploads'
+  panel.appendChild(document.createElement('h2')).textContent = 'Uploads'
   summary = document.createElement('p')
   summary.setAttribute('role', 'status')
-  panel.append(heading, summary)
+  panel.append(summary)
   toolbar.after(panel)
 }
 const active = state => state === 'uploading' || state === 'saving'
@@ -158,7 +159,6 @@ function start(item) {
   data.set('file', item.file)
   request.send(data)
 }
-
 async function resume() {
   if (reconnecting) return false
   reconnecting = true

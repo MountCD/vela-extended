@@ -210,8 +210,9 @@ test('a partial upload into a virtual directory keeps the error and removes the 
   await expect(page).toHaveURL(url);
 });
 
-test('retry after signing in again uses the new session for the entire queue', async ({ page, velad }) => {
+test('retry after signing in again uses the new session for uploads and moving a row', async ({ page, velad }) => {
   await openFolder(page, velad, 'new-session');
+  await velad.put('new-session/target/child', 'child', { visibility: 'public' });
   const other = await page.context().newPage();
   await other.goto(velad.url + '/new-session/');
   await other.getByRole('button', { name: 'sign out' }).click();
@@ -230,8 +231,15 @@ test('retry after signing in again uses the new session for the entire queue', a
   await page.getByRole('button', { name: 'Retry one' }).click();
   await expect(row(page, 'four')).toContainText('Uploaded');
   await expect(row(page, 'one')).toContainText('Uploaded');
-  await expect(page.locator('[data-path="new-session/one"]')).toBeVisible();
+  const uploaded = page.locator('[data-path="new-session/one"]');
+  await expect(uploaded).toHaveAttribute('draggable', 'true');
   await expect(page.locator('[data-path="new-session/four"]')).toBeVisible();
+  await uploaded.dragTo(page.locator('[data-path="new-session/target/"]'), {
+    sourcePosition: { x: 6, y: 6 },
+  });
+  await expect(page).toHaveURL(url => url.pathname === '/new-session/target/');
+  await expect(page.getByRole('status')).toHaveText('Moved 1 entry.');
+  await expect(page.locator('[data-path="new-session/target/one"]')).toBeVisible();
 });
 
 test('a delayed signed-out response cannot pause a resumed queue', async ({ page, velad }) => {
