@@ -25,7 +25,7 @@ entry below. Sessions of the final review end with `done`.
 | 02.4 Dragging entries | open | | |
 | 02 plan review | open | | |
 | 03.1 Structure, configuration, database | approved | 710b02d–5a76ae3 | [Sol follow-up](#notes-for-later-stages) |
-| 03.2 Accounts and sessions | in progress | 92564ce–180411b | |
+| 03.2 Accounts and sessions | review | 92564ce–0844952 | |
 | 03.3 Pages for sign-in and setup | open | | |
 | 03.4 OpenID Connect | open | | |
 | 03.5 Administration and image | open | | |
@@ -68,6 +68,15 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 03.2 implementation: Sign-in checks both limiter buckets before verification.
+  A successful sign-in refreshes an older supported password hash in the
+  session transaction. Setup consumes all setup sessions and returns a full
+  one. Resolution updates full-session activity at most hourly. Password
+  changes retain the current session ID and rotate its token. Credential
+  writes recheck the session and generation after hashing. Username changes
+  preserve sessions and generation, including case-only changes. Full test
+  suite, lint, and neutrality checks passed.
 
 - 03.2 setup expiry: The owner confirmed AUTH 6. Setup expires at the
   earlier of ten minutes and temporary-password expiry. After password
