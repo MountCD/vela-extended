@@ -5,6 +5,7 @@ const fileLimit = 1000
 const depthLimit = 32
 const limitNote = 'This folder is too large to upload here: at most 1000 files and 32 levels at once. Use the vela command line for larger trees.'
 let highlighted
+let pendingDrops = 0
 
 function highlight(target) {
   if (highlighted === target) return
@@ -83,6 +84,9 @@ async function walkDrop(entries, directory) {
 }
 
 if (main) {
+  document.addEventListener('vela:before-list-refresh', event => {
+    if (pendingDrops) event.preventDefault()
+  })
   document.addEventListener('dragover', event => {
     if (!external(event)) return
     event.preventDefault()
@@ -98,8 +102,15 @@ if (main) {
     if (!target) return
     const directory = target.dataset.drop ?? form.dataset.directory
     const entries = dropEntries(event.dataTransfer)
-    const { files, notes } = await walkDrop(entries, directory)
-    document.dispatchEvent(new CustomEvent('vela:upload', { detail: { files, notes } }))
+    let detail = { files: [], notes: [] }
+    pendingDrops++
+    try {
+      const { files, notes } = await walkDrop(entries, directory)
+      detail = { files, notes }
+    } finally {
+      pendingDrops--
+      document.dispatchEvent(new CustomEvent('vela:upload', { detail }))
+    }
   })
   window.addEventListener('dragleave', event => {
     if (!event.relatedTarget) highlight(null)

@@ -23,8 +23,9 @@ async function fetchPage() {
   return { html: new DOMParser().parseFromString(await response.text(), 'text/html'), response }
 }
 
+const canRefresh = () => document.dispatchEvent(new CustomEvent('vela:before-list-refresh', { cancelable: true }))
 async function refresh() {
-  if (refreshing || !dirty) return
+  if (refreshing || !dirty || !canRefresh()) return
   refreshing = true
   dirty = false
   try {
@@ -33,11 +34,11 @@ async function refresh() {
     const list = html.querySelector(selector)
     const current = document.querySelector(selector)
     if (!list || !current) throw new Error()
-    if (running || queue.length || dirty) {
+    if (running || queue.length || dirty || !canRefresh()) {
       dirty = true
       return
     }
-    if (response.redirected && !panel.querySelector('div:not([data-success])')) return location.replace(response.url)
+    if (response.redirected && !panel.querySelector('div:not([data-success]), p:not([role=status])')) return location.replace(response.url)
     const { scrollX, scrollY } = window
     // An empty folder can have both a parent row and an empty notice.
     const notice = list.matches('.entries') && list.nextElementSibling?.matches('.empty') && list.nextElementSibling
@@ -57,7 +58,6 @@ async function refresh() {
     if (!running && !queue.length && dirty) refresh()
   }
 }
-
 function formatSize(bytes) {
   if (bytes < 1024) return bytes + ' B'
   for (const unit of ['KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB']) {
@@ -204,7 +204,7 @@ function displayPath(directory, filename) {
 }
 
 function addFiles({ files, notes }) {
-  if (!files.length && !notes.length) return
+  if (!files.length && !notes.length) return startNext()
   if (!panel) showPanel()
   for (const note of notes) panel.appendChild(document.createElement('p')).textContent = note
   if (files.length && !summary.textContent) summary.textContent = 'Uploading ' + files.length + (files.length === 1 ? ' file' : ' files')

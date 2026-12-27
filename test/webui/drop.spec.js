@@ -91,7 +91,7 @@ async function dropTree(page, tree) {
     const observed = { entriesRead: [], batches: {} };
     window.dropTraversal = observed;
     let dispatching = true;
-    function entry({ name, children, count, unreadable }) {
+    function entry({ name, children, count, unreadable, hold }) {
       if (children || count) {
         const entries = (children ?? []).map(entry);
         for (let i = count ?? 0; i > 0; i--) {
@@ -105,7 +105,8 @@ async function dropTree(page, tree) {
               observed.batches[name] = (observed.batches[name] ?? 0) + 1;
               const batch = entries.slice(offset, offset + 100);
               offset += batch.length;
-              queueMicrotask(() => resolve(batch));
+              if (hold && observed.batches[name] === 1) window.releaseDropRead = () => resolve(batch);
+              else queueMicrotask(() => resolve(batch));
             } };
           },
         };
@@ -142,6 +143,63 @@ async function openDropFolder(page, velad, name) {
   await page.goto(velad.url + '/' + name + '/');
   await velad.signIn(page, await velad.key({ scope: 'rw' }));
 }
+
+async function openVirtualDropFolder(page, velad, name) {
+  await openDropFolder(page, velad, name);
+  const directory = name + '/virtual/';
+  const virtual = velad.url + '/_vela/directory?path=' + encodeURIComponent(directory);
+  const canonical = velad.url + '/' + directory;
+  await page.goto(virtual);
+  return { virtual, canonical };
+}
+
+test('a virtual directory waits for a folder drop already being read', async ({ page, velad }) => {
+  const { virtual, canonical } = await openVirtualDropFolder(page, velad, 'drop-during-refresh');
+
+  const firstStarted = Promise.withResolvers();
+  const releaseFirst = Promise.withResolvers();
+  await page.route('**/_vela/upload', async route => {
+    firstStarted.resolve();
+    await releaseFirst.promise;
+    await route.continue();
+  }, { times: 1 });
+  await drop(page.locator('main'), 'first.txt');
+  await firstStarted.promise;
+  await dropTree(page, [{ name: 'held', hold: true, children: [{ name: 'second.txt' }] }]);
+  expect(await page.evaluate(() => typeof window.releaseDropRead)).toBe('function');
+
+  releaseFirst.resolve();
+  await expect.poll(async () => (await page.request.get(canonical + 'first.txt')).status()).toBe(200);
+  await expect(page.waitForURL(canonical, { timeout: 1000 })).rejects.toThrow(/Timeout/);
+  await expect(page).toHaveURL(virtual);
+
+  await page.evaluate(() => window.releaseDropRead());
+  await expect(page).toHaveURL(canonical);
+  expect(await (await page.request.get(canonical + 'held/second.txt')).text()).toBe('tree content');
+});
+
+test('a drop that starts during refresh keeps its empty-folder note visible', async ({ page, velad }) => {
+  const { virtual, canonical } = await openVirtualDropFolder(page, velad, 'drop-during-fetch');
+  const refreshStarted = Promise.withResolvers();
+  const releaseRefresh = Promise.withResolvers();
+  await page.route(url => url.href === virtual, async route => {
+    refreshStarted.resolve();
+    await releaseRefresh.promise;
+    await route.continue();
+  }, { times: 1 });
+  await drop(page.locator('main'), 'first.txt');
+  await refreshStarted.promise;
+
+  await dropTree(page, [{ name: 'empty', hold: true, children: [] }]);
+  expect(await page.evaluate(() => typeof window.releaseDropRead)).toBe('function');
+  releaseRefresh.resolve();
+  await expect(page.waitForURL(canonical, { timeout: 1000 })).rejects.toThrow(/Timeout/);
+
+  await page.evaluate(() => window.releaseDropRead());
+  await expect(page.locator('.upload')).toContainText('1 empty folders were skipped.');
+  await expect(page.locator('.entries')).toContainText('first.txt');
+  await expect(page).toHaveURL(virtual);
+});
 
 test('drops a sorted folder tree, keeping unreadable files visible and skipping empty folders', async ({ page, velad }) => {
   await openDropFolder(page, velad, 'drop-tree');
