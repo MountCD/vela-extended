@@ -233,3 +233,32 @@ test('retry after signing in again uses the new session for the entire queue', a
   await expect(page.locator('[data-path="new-session/one"]')).toBeVisible();
   await expect(page.locator('[data-path="new-session/four"]')).toBeVisible();
 });
+
+test('a delayed signed-out response cannot pause a resumed queue', async ({ page, velad }) => {
+  await openFolder(page, velad, 'delayed-signout');
+  const requests = await holdUploads(page);
+  await pick(page, ['one', 'two', 'three', 'four', 'five']);
+  await expect.poll(() => requests.length).toBe(3);
+  const first = requests[0].name;
+  const delayed = requests[1].name;
+  requests[0].release('signout');
+  await expect(row(page, first)).toContainText('Your session has ended.');
+
+  // The page still has a valid session, so retry refreshes the form.
+  await page.getByRole('button', { name: 'Retry ' + first }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3].name).toBe('four');
+
+  requests[1].release('signout');
+  await expect(row(page, delayed)).toContainText('Your session has ended.');
+  await expect.poll(() => requests.length).toBe(5);
+  expect(requests[4].name).toBe('five');
+
+  requests[2].release();
+  requests[3].release();
+  requests[4].release();
+  await expect.poll(() => requests.length).toBe(6);
+  expect(requests[5].name).toBe(first);
+  requests[5].release();
+  await expect(page.locator('.upload > div').filter({ hasText: 'Uploaded' })).toHaveCount(4);
+});

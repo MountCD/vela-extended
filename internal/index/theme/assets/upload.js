@@ -12,7 +12,6 @@ let panel
 let summary
 let dirty = false
 let refreshing = false
-
 function confirmLeave(event) {
   event.preventDefault()
   event.returnValue = true
@@ -123,10 +122,10 @@ function startNext() {
   }
 }
 
-function finish(item, request) {
+function finish(item, request, requestForm) {
   const result = request.response?.results?.[0]
   if (request.status === 401 && request.response?.error?.code === 'signed_out') {
-    paused = true
+    if (requestForm === uploadForm) paused = true
     transition(item, 'failed', signedOut)
   } else if (request.status === 200 && result?.success === true) {
     transition(item, 'done', 'Uploaded')
@@ -143,12 +142,13 @@ function finish(item, request) {
 
 function start(item) {
   const request = new XMLHttpRequest()
+  const requestForm = uploadForm
   item.request = request
   transition(item, 'uploading', '0%')
   request.open('POST', '/_vela/upload')
   request.responseType = 'json'
   request.setRequestHeader('Accept', 'application/json')
-  request.setRequestHeader('X-Vela-CSRF', uploadForm.elements.csrf.value)
+  request.setRequestHeader('X-Vela-CSRF', requestForm.elements.csrf.value)
   request.upload.onprogress = event => {
     if (item.state !== 'uploading' || !event.lengthComputable) return
     const percent = Math.floor(event.loaded * 100 / event.total)
@@ -158,7 +158,7 @@ function start(item) {
   request.upload.onload = () => {
     if (item.state === 'uploading') transition(item, 'saving', 'Saving')
   }
-  request.onload = () => finish(item, request)
+  request.onload = () => finish(item, request, requestForm)
   request.onerror = () => transition(item, 'failed', 'Connection lost. Check whether the file arrived before you retry.')
   request.onabort = () => transition(item, 'canceled', 'Canceled')
   const data = new FormData()
