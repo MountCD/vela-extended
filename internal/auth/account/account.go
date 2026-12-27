@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"net/netip"
 	"regexp"
 	"time"
 
@@ -29,7 +30,10 @@ type Repository interface {
 	InsertUser(context.Context, model.User, string, time.Time) error
 	Credentials(context.Context, string) (model.Credentials, error)
 	StartSession(context.Context, func() model.LoginWrite) error
-	ResolveSession(context.Context, []byte, time.Time) (model.User, error)
+	SessionCredentials(context.Context, []byte, string, func() time.Time, time.Duration, bool) (model.Credentials, model.Session, error)
+	ListSessions(context.Context, string, time.Time, time.Duration) ([]model.Session, error)
+	RevokeSession(context.Context, string, string) error
+	RevokeOthers(context.Context, string, string, func() time.Time, time.Duration) error
 	DeleteSession(context.Context, []byte) error
 	SetupCredentials(context.Context, []byte, time.Time) (model.Credentials, error)
 	Activate(context.Context, string, string, []byte, string, func() time.Time) error
@@ -38,13 +42,41 @@ type Repository interface {
 
 // Service owns account and session behavior.
 type Service struct {
-	repo Repository
-	now  func() time.Time
+	repo           Repository
+	now            func() time.Time
+	limiter        *Limiter
+	idle, lifetime time.Duration
 }
 
 // New constructs the service with an injectable clock.
 func New(repo Repository, now func() time.Time) *Service {
-	return &Service{repo: repo, now: now}
+	return NewWithSessionLimits(repo, now, 7*24*time.Hour, 30*24*time.Hour)
+}
+
+// NewWithSessionLimits constructs the service with configured session limits.
+func NewWithSessionLimits(repo Repository, now func() time.Time, idle, lifetime time.Duration) *Service {
+	return &Service{repo: repo, now: now, limiter: NewLimiter(now), idle: idle, lifetime: lifetime}
+}
+
+// ErrInvalidCredentials is shared by rejected password authentication attempts.
+var ErrInvalidCredentials = model.ErrInvalidCredentials
+
+// ErrNotSignedIn indicates an absent or expired session.
+var ErrNotSignedIn = model.ErrNotSignedIn
+
+// ErrUsernameTaken indicates a conflicting username.
+var ErrUsernameTaken = model.ErrUsernameTaken
+
+// ErrThrottled reports when the client may retry a password check.
+type ErrThrottled struct{ RetryAfter time.Duration }
+
+func (e ErrThrottled) Error() string { return "Too many failed attempts. Try again later." }
+
+func (s *Service) allowPassword(ip netip.Addr, username string) error {
+	if wait, ok := s.limiter.Allow(ip, username); !ok {
+		return ErrThrottled{RetryAfter: wait}
+	}
+	return nil
 }
 
 var validUsername = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -82,24 +114,4 @@ func (s *Service) Create(ctx context.Context, username string) (User, string, er
 		return User{}, "", err
 	}
 	return user, password, nil
-}
-
-func (s *Service) verifyPassword(ctx context.Context, username, password string) (model.Credentials, error) {
-	if len(password) > 1024 {
-		return model.Credentials{}, model.ErrInvalidCredentials
-	}
-	credential, err := s.repo.Credentials(ctx, username)
-	if err != nil {
-		return model.Credentials{}, err
-	}
-	user := credential.User
-	matches, _, err := (Hasher{}).Verify(ctx, password, credential.PasswordHash)
-	if err != nil {
-		return model.Credentials{}, err
-	}
-	if !matches || user.Disabled ||
-		(user.TemporaryExpiresAt != nil && s.now().UnixMilli() >= user.TemporaryExpiresAt.UnixMilli()) {
-		return model.Credentials{}, model.ErrInvalidCredentials
-	}
-	return credential, nil
 }

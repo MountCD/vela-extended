@@ -3,6 +3,7 @@ package authcmd
 import (
 	"errors"
 	"net/http"
+	"net/netip"
 	"path/filepath"
 	"testing"
 	"time"
@@ -40,22 +41,22 @@ func TestAccountLifecycle(t *testing.T) {
 	if err != nil || info.User == nil || info.User.ID != created.User.ID || info.TemporaryPassword != "" {
 		t.Fatal("lookup failed", err)
 	}
-	_, token, err := accounts.Login(ctx, "alice", created.TemporaryPassword)
+	_, token, err := accounts.SignIn(ctx, account.SignInInput{Username: "alice", Password: created.TemporaryPassword, IP: netip.MustParseAddr("192.0.2.1")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = accounts.Session(ctx, token); !errors.Is(err, model.ErrInvalidCredentials) {
+	if _, _, err = accounts.Resolve(ctx, token); !errors.Is(err, model.ErrNotSignedIn) {
 		t.Fatal("temporary session authorized")
 	}
 	reset, err := adminclient.Admin(ctx, socket, "reset-password", "alice")
 	if err != nil || reset.TemporaryPassword == "" {
 		t.Fatal("reset failed", err)
 	}
-	if _, _, err = accounts.Login(ctx, "alice", created.TemporaryPassword); !errors.Is(err, model.ErrInvalidCredentials) {
+	if _, _, err = accounts.SignIn(ctx, account.SignInInput{Username: "alice", Password: created.TemporaryPassword, IP: netip.MustParseAddr("192.0.2.1")}); !errors.Is(err, model.ErrInvalidCredentials) {
 		t.Fatal("old password accepted")
 	}
 	now = now.Add(24 * time.Hour)
-	if _, _, err = accounts.Login(ctx, "alice", reset.TemporaryPassword); !errors.Is(err, model.ErrInvalidCredentials) {
+	if _, _, err = accounts.SignIn(ctx, account.SignInInput{Username: "alice", Password: reset.TemporaryPassword, IP: netip.MustParseAddr("192.0.2.1")}); !errors.Is(err, model.ErrInvalidCredentials) {
 		t.Fatal("expired password accepted")
 	}
 }
@@ -72,7 +73,7 @@ func TestActivation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, token, err := accounts.Login(ctx, "alice", temp)
+	_, token, err := accounts.SignIn(ctx, account.SignInInput{Username: "alice", Password: temp, IP: netip.MustParseAddr("192.0.2.1")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,11 +84,11 @@ func TestActivation(t *testing.T) {
 	if err = accounts.Activate(ctx, token, "alice2", password); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = accounts.Session(ctx, token); !errors.Is(err, model.ErrInvalidCredentials) {
+	if _, _, err = accounts.Resolve(ctx, token); !errors.Is(err, model.ErrNotSignedIn) {
 		t.Fatal("setup session still usable")
 	}
-	active, _, err := accounts.Login(ctx, "alice2", password)
-	if err != nil || active.ID != user.ID || active.TemporaryExpiresAt != nil {
+	active, _, err := accounts.SignIn(ctx, account.SignInInput{Username: "alice2", Password: password, IP: netip.MustParseAddr("192.0.2.1")})
+	if err != nil || active.UserID != user.ID || active.Kind != "full" {
 		t.Fatal("activation failed", err)
 	}
 }

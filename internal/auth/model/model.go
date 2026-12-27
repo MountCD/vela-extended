@@ -30,13 +30,25 @@ type Credentials struct {
 	Generation   int64
 }
 
+// Session carries session metadata without the browser token.
+type Session struct {
+	ID, UserID, Kind, AMR, UserAgent           string
+	AuthTime, CreatedAt, LastSeenAt, ExpiresAt time.Time
+}
+
 // LoginWrite carries the guarded login update and session insert.
 type LoginWrite struct {
-	ID, UserID, Kind     string
-	Generation           int64
-	TokenHash            []byte
-	CreatedAt, ExpiresAt time.Time
+	Session
+	Username, RehashedPassword string
+	Generation                 int64
+	TokenHash                  []byte
 }
+
+// ErrNotSignedIn indicates an absent or expired session.
+var ErrNotSignedIn = errors.New("not signed in")
+
+// ErrUsernameTaken indicates a conflicting username.
+var ErrUsernameTaken = errors.New("username already taken")
 
 // TemporaryPassword carries password material and its expiration.
 type TemporaryPassword struct {

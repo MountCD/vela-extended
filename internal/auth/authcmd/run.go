@@ -122,7 +122,7 @@ func serve(ctx context.Context, cfg *config.Config, logger *slog.Logger, now fun
 		w.WriteHeader(http.StatusOK)
 	})
 	publicServer := newServer(mux)
-	adminServer := newServer(adminsock.Handler(account.New(db, now)))
+	adminServer := newServer(adminsock.Handler(account.NewWithSessionLimits(db, now, cfg.SessionIdle, cfg.SessionMax)))
 	done := make(chan error, 2)
 	go func() { done <- publicServer.Serve(httpListener) }()
 	go func() { done <- adminServer.Serve(adminListener) }()

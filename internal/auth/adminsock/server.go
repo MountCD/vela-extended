@@ -88,7 +88,7 @@ func admin(accounts *account.Service, w http.ResponseWriter, r *http.Request) {
 	case "reset-password":
 		user, result.TemporaryPassword, err = accounts.ResetPassword(ctx, name)
 	case "revoke-sessions":
-		user, err = accounts.RevokeSessions(ctx, name)
+		user, err = accounts.RevokeAll(ctx, name)
 	default:
 		http.NotFound(w, r)
 		return

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -17,52 +18,123 @@ func sessionHash(token string) []byte {
 	return hash[:]
 }
 
-// Login issues an opaque session. Pending accounts can use it only for setup.
-func (s *Service) Login(ctx context.Context, username, password string) (User, string, error) {
-	credential, err := s.verifyPassword(ctx, username, password)
-	if err != nil {
-		return User{}, "", err
+// Session carries metadata for a setup or full session.
+type Session = model.Session
+
+// SignInInput carries a password submission and its trusted client address.
+type SignInInput struct {
+	Username, Password, UserAgent string
+	IP                            netip.Addr
+}
+
+// SignIn issues an opaque session after password verification and a guarded write.
+func (s *Service) SignIn(ctx context.Context, in SignInInput) (Session, string, error) {
+	username := in.Username
+	if !validUsername.MatchString(username) {
+		username = ""
 	}
-	user := credential.User
+	if err := s.allowPassword(in.IP, username); err != nil {
+		return Session{}, "", err
+	}
+	var credentials model.Credentials
+	if username != "" {
+		var err error
+		credentials, err = s.repo.Credentials(ctx, username)
+		if err != nil {
+			return Session{}, "", err
+		}
+	}
+	user := credentials.User
+	encoded := credentials.PasswordHash
+	if user.Disabled || (user.TemporaryExpiresAt != nil && !s.now().Before(*user.TemporaryExpiresAt)) {
+		encoded = ""
+	}
+	ok, outdated, err := (Hasher{}).Verify(ctx, in.Password, encoded)
+	if err != nil {
+		return Session{}, "", err
+	}
+	if !ok || user.ID == "" {
+		s.limiter.Fail(in.IP, username)
+		return Session{}, "", ErrInvalidCredentials
+	}
+	var replacement string
+	if outdated {
+		replacement, err = (Hasher{}).Hash(ctx, in.Password)
+		if err != nil {
+			return Session{}, "", err
+		}
+	}
 	token := randomToken()
+	var session Session
 	err = s.repo.StartSession(ctx, func() model.LoginWrite {
-		now := s.now().UTC()
-		kind := "full"
-		expiry := now.Add(24 * time.Hour)
+		now := s.now().UTC().Truncate(time.Millisecond)
+		session = s.newFullSession(user.ID, browserName(in.UserAgent), now)
 		if user.TemporaryExpiresAt != nil {
-			kind = "setup"
-			expiry = now.Add(10 * time.Minute)
-			if user.TemporaryExpiresAt.Before(expiry) {
-				expiry = *user.TemporaryExpiresAt
+			session.Kind = "setup"
+			session.ExpiresAt = now.Add(10 * time.Minute)
+			if user.TemporaryExpiresAt.Before(session.ExpiresAt) {
+				session.ExpiresAt = *user.TemporaryExpiresAt
 			}
 		}
 		return model.LoginWrite{
-			ID: strings.ToLower(ulid.Make().String()), UserID: user.ID, Kind: kind, Generation: credential.Generation, TokenHash: sessionHash(token),
-			CreatedAt: now, ExpiresAt: expiry,
+			Session: session, Username: user.Username, Generation: credentials.Generation,
+			TokenHash: sessionHash(token), RehashedPassword: replacement,
 		}
 	})
 	if err != nil {
-		return User{}, "", err
+		if errors.Is(err, ErrInvalidCredentials) {
+			s.limiter.Fail(in.IP, username)
+		}
+		return Session{}, "", err
 	}
-	return user, token, nil
+	return session, token, nil
 }
 
-// Session resolves an active account only. Setup sessions cannot authorize OIDC.
-func (s *Service) Session(ctx context.Context, token string) (User, error) {
-	user, err := s.repo.ResolveSession(ctx, sessionHash(token), s.now())
-	if errors.Is(err, ErrUnknownUser) {
-		return User{}, model.ErrInvalidCredentials
-	}
-	return user, err
+func browserName(agent string) string {
+	return strings.ToValidUTF8(agent[:min(len(agent), 200)], "")
 }
 
-// Logout revokes a single session.
-func (s *Service) Logout(ctx context.Context, token string) error {
+func (s *Service) newFullSession(userID, agent string, now time.Time) Session {
+	return Session{
+		ID: strings.ToLower(ulid.Make().String()), UserID: userID, Kind: "full", AMR: "pwd",
+		UserAgent: agent, AuthTime: now, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(s.lifetime).Truncate(time.Millisecond),
+	}
+}
+
+// Resolve returns only an active full session and updates its hourly activity.
+func (s *Service) Resolve(ctx context.Context, token string) (User, Session, error) {
+	credentials, session, err := s.repo.SessionCredentials(ctx, sessionHash(token), "full", s.now, s.idle, true)
+	return credentials.User, session, err
+}
+
+// ResolveSetup returns only a valid setup session.
+func (s *Service) ResolveSetup(ctx context.Context, token string) (User, Session, error) {
+	credentials, session, err := s.repo.SessionCredentials(ctx, sessionHash(token), "setup", s.now, s.idle, false)
+	return credentials.User, session, err
+}
+
+// SignOut revokes a single session by token.
+func (s *Service) SignOut(ctx context.Context, token string) error {
 	return s.repo.DeleteSession(ctx, sessionHash(token))
 }
 
-// RevokeSessions invalidates all sessions and in-flight logins for a user.
-func (s *Service) RevokeSessions(ctx context.Context, username string) (User, error) {
+// Sessions lists live full sessions owned by the account.
+func (s *Service) Sessions(ctx context.Context, userID string) ([]Session, error) {
+	return s.repo.ListSessions(ctx, userID, s.now(), s.idle)
+}
+
+// RevokeSession revokes a session scoped to its owner.
+func (s *Service) RevokeSession(ctx context.Context, userID, sessionID string) error {
+	return s.repo.RevokeSession(ctx, userID, sessionID)
+}
+
+// RevokeOthers signs out all other sessions owned by the account.
+func (s *Service) RevokeOthers(ctx context.Context, userID, keepSessionID string) error {
+	return s.repo.RevokeOthers(ctx, userID, keepSessionID, s.now, s.idle)
+}
+
+// RevokeAll invalidates all sessions and in-flight logins for a user.
+func (s *Service) RevokeAll(ctx context.Context, username string) (User, error) {
 	return s.repo.ChangeAccount(ctx, username, model.AccountChange{}, s.now)
 }
 
