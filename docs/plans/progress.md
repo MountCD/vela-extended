@@ -24,7 +24,7 @@ entry below. Sessions of the final review end with `done`.
 | 02.3 Dropping files and folders | open | | |
 | 02.4 Dragging entries | open | | |
 | 02 plan review | open | | |
-| 03.1 Structure, configuration, database | review | 710b02d–c3b56f7 | |
+| 03.1 Structure, configuration, database | review | 710b02d–8918375 | |
 | 03.2 Accounts and sessions | open | | |
 | 03.3 Pages for sign-in and setup | open | | |
 | 03.4 OpenID Connect | open | | |
@@ -68,6 +68,12 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 03.1 review follow-up: Origin checks compare canonical IP literals and
+  validate explicit ports. Backup opens an existing source read-only and
+  uses the shared SQLite connection settings. Tests cover a missing source,
+  restoration, and the connection settings after reconnecting. Passed the
+  full Go race suite, lint, and neutrality checks.
 
 - 03.1 implementation: The branch starts from the Plan 01 merge, as specified
   in Plan 03. The three implementation commits split the account server and
