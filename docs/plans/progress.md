@@ -21,7 +21,7 @@ entry below. Sessions of the final review end with `done`.
 | 01 plan review | approved | 573e763–18b0268 | [Follow-up](#notes-for-later-stages) |
 | 02.1 Page contract | approved | 5327865–b2d45ac | [Review](../../reviews/02-1.md) |
 | 02.2 Upload queue | approved | 772134a–a73b600, bcf98d5, 49b07cd | [Review](../../reviews/02-2.md) |
-| 02.3 Dropping files and folders | review | 6a07ca6–6a60b73 | |
+| 02.3 Dropping files and folders | review | 6a07ca6–6a60b73, 8a9257d | |
 | 02.4 Dragging entries | open | | |
 | 02 plan review | open | | |
 | 03.1 Structure, configuration, database | open | | |
@@ -66,6 +66,13 @@ entry below. Sessions of the final review end with `done`.
 None.
 
 ## Notes for later stages
+
+- 02.3 follow-up: The drop module defers list refresh while it reads accepted
+  drops, including when a refresh fetch is already in flight. A notes-only
+  drop keeps its note visible on the virtual page. All 51 browser tests passed
+  before the switch to `CustomEvent`. Both refresh regression tests passed
+  again after the switch, along with `make test` with `umask 0022`,
+  `make lint`, and `make check-neutrality`.
 
 - 02.3: External drags reuse the existing `.drop-target` style. The walker
   snapshots all browser entries before awaiting any reads. It counts files
