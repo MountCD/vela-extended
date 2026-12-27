@@ -299,6 +299,9 @@ Therefore every authorization request is bound to the browser that started it:
    "Continue to Vela" to `<client URL>/_vela/auth/login`.
 
 The value may be shared by several tabs and is not replaced while it exists.
+Browser form POSTs check the origin before reading the bounded body. At the
+CSRF step, a request ID without a valid binding cookie receives the same
+expired-request page. An origin or CSRF rejection otherwise returns 403.
 
 ### 7.2 Rules for `/authorize`
 
@@ -326,8 +329,10 @@ An auth request lives 30 minutes.
 | active | full session, complete the request, `303 /authorize/callback?id=ID` |
 
 Completing a request is one statement: set `session_id` where `session_id IS
-NULL` and the request has not expired. Without `request`, sign-in and setup end
-at `303 /account`. All failures read "The username or password is incorrect.",
+NULL` and the request has not expired. If it expires or is completed by another
+submission while credentials are being processed, keep the newly issued local
+session and show the expired-request page. Without `request`, sign-in and setup
+end at `303 /account`. All failures read "The username or password is incorrect.",
 including disabled accounts and expired temporary passwords, with status `401`.
 
 ### 7.4 Setup page
