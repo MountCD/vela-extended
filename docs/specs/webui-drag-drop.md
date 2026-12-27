@@ -1,6 +1,6 @@
 # Drag and drop, upload queue
 
-Status: accepted, not fully implemented. Implemented by
+Status: accepted, implemented. Implemented by
 [plan 02](../plans/02-drag-and-drop.md). Short name in plans: **DND**.
 
 Scripts here only make a working page more convenient. Every task remains
