@@ -19,7 +19,7 @@ entry below. Sessions of the final review end with `done`.
 | 01.6 Selection and trash | approved | 24ce03b–6d1167f, eed39c8, a33e86f | [Review](../../reviews/01-6.md) |
 | 01.7 Browser tests and documentation | approved | 97254c7–e21970f | [Review](../../reviews/01-7.md) |
 | 01 plan review | approved | 573e763–18b0268 | [Follow-up](#notes-for-later-stages) |
-| 02.1 Page contract | review | 5327865–b2d45ac | |
+| 02.1 Page contract | approved | 5327865–b2d45ac | [Review](../../reviews/02-1.md) |
 | 02.2 Upload queue | open | | |
 | 02.3 Dropping files and folders | open | | |
 | 02.4 Dragging entries | open | | |
