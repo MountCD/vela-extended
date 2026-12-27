@@ -20,7 +20,7 @@ entry below. Sessions of the final review end with `done`.
 | 01.7 Browser tests and documentation | approved | 97254c7–e21970f | [Review](../../reviews/01-7.md) |
 | 01 plan review | approved | 573e763–18b0268 | [Follow-up](#notes-for-later-stages) |
 | 02.1 Page contract | approved | 5327865–b2d45ac | [Review](../../reviews/02-1.md) |
-| 02.2 Upload queue | open | | |
+| 02.2 Upload queue | review | 772134a–a73b600 | |
 | 02.3 Dropping files and folders | open | | |
 | 02.4 Dragging entries | open | | |
 | 02 plan review | open | | |
@@ -66,6 +66,16 @@ entry below. Sessions of the final review end with `done`.
 None.
 
 ## Notes for later stages
+
+- 02.2: The picker and drop handlers share the vela:upload event.
+  The queue reads the CSRF field on each attempt. A 413 with a
+  too_large result uses the server's final message. The summary
+  announces the last completed file. The refresh discards stale
+  responses if more uploads start and includes the empty notice
+  alongside the parent row when present. The saving test dispatches
+  a progress event because Playwright holds the request before the
+  browser sends the body. Passed make test, make lint, make
+  check-neutrality and make test-webui.
 
 - 02.1: The current directory is a breadcrumb link, so it carries
   data-drop when writable. ParentPrefix supplies the unescaped target
