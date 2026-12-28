@@ -351,7 +351,9 @@ username is taken."
 - `AuthRequestByCode` consumes the code atomically: `UPDATE … SET code_used_at =
   now WHERE code_hash = ? AND code_used_at IS NULL AND code_expires_at > now`, and
   the session must still be valid. A second use finds `code_used_at` set: delete
-  every access token with this `auth_request_id`, then fail. The code counts as
+  every access token with this `auth_request_id`, record the repeated use
+  until the request is cleaned up, then fail. Token issuance requires a
+  consumed request with no repeated use. The code counts as
   used even when a later check (PKCE, secret) fails.
 - The access token is opaque and belongs to the session: it expires with it and
   dies with it. No refresh tokens, no `offline_access`.
