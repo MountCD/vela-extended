@@ -507,7 +507,8 @@ func TestDirectoryLookup(t *testing.T) {
 		if i == 10 {
 			want = 429
 		}
-		if res := h.send(request); res.Code != want {
+		res := h.send(request)
+		if res.Code != want || i == 10 && res.Header().Get("Retry-After") == "" {
 			t.Fatalf("invalid credentials attempt %d: %d", i, res.Code)
 		}
 	}

@@ -190,13 +190,17 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request, ip netip.Addr, po
 	}
 }
 
+func setRetryAfter(w http.ResponseWriter, wait time.Duration) {
+	seconds := (wait + time.Second - 1) / time.Second
+	w.Header().Set("Retry-After", strconv.FormatInt(int64(seconds), 10))
+}
+
 func (s *server) formError(w http.ResponseWriter, data page, err error) {
 	var throttle account.ErrThrottled
 	var weak account.ErrWeakPassword
 	switch {
 	case errors.As(err, &throttle):
-		seconds := (throttle.RetryAfter + time.Second - 1) / time.Second
-		w.Header().Set("Retry-After", strconv.FormatInt(int64(seconds), 10))
+		setRetryAfter(w, throttle.RetryAfter)
 		data.Message, data.FirstInvalid = throttle.Error(), "password"
 		s.render(w, http.StatusTooManyRequests, data)
 	case errors.Is(err, account.ErrInvalidUsername):

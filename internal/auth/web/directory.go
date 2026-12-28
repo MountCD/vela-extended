@@ -28,6 +28,10 @@ func (s *server) directory(w http.ResponseWriter, r *http.Request, ip netip.Addr
 	}
 	finish, err := s.accounts.ReserveDirectoryLookup(ip)
 	if err != nil {
+		var throttle account.ErrThrottled
+		if errors.As(err, &throttle) {
+			setRetryAfter(w, throttle.RetryAfter)
+		}
 		directoryError(w, http.StatusTooManyRequests, "too_many_requests")
 		return
 	}
