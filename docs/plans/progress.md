@@ -63,13 +63,13 @@ entry below. Sessions of the final review end with `done`.
 
 ## Blocked
 
-- 03.5 image verification. The first `make test-oidc` build ran out of
-  space in the rootless Docker VFS store. After clearing the Go build cache,
-  the retry reached `go mod download` in the Go builder image but could not
-  verify the TLS certificate for the Go proxy. The same container scenario
-  passed using temporary images made from locally built static binaries.
-  The production Dockerfiles still need a successful run in CI or an
-  environment where the builder trusts the Go proxy's certificate.
+- 03.5 image verification. Unmodified `make test-oidc` still fails TLS
+  verification at the Go proxy. A temporary BuildKit secret mount supplied
+  the host CA bundle to both build stages and kept TLS verification enabled.
+  Module download and the velad image build succeeded. The vela-auth build
+  then ran out of disk space in the rootless Docker VFS store. The OIDC
+  scenario previously passed with temporary runtime images made from locally
+  built static binaries. Full production-image verification remains pending.
 
 ## Notes for later stages
 
