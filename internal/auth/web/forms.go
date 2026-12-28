@@ -244,6 +244,9 @@ func (s *server) account(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.requestError(w, err)
 	default:
+		if r.Method == http.MethodGet && s.cookie(r, true) == "" {
+			s.setCookie(w, true, account.NewBinding(), time.Time{})
+		}
 		s.render(w, http.StatusOK, page{Title: "Account", Message: user.Username})
 	}
 }

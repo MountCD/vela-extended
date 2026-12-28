@@ -387,3 +387,64 @@ func TestBoundSetupCompletesRequestAfterValidForm(t *testing.T) {
 		t.Fatalf("bound setup did not complete request: %d", finished.Code)
 	}
 }
+
+func TestActiveAccountPasswordSignIn(t *testing.T) {
+	h := newAuthWeb(t, false)
+	user, prior, _ := activateAccount(t, h.service, "alice")
+	flow := h.send(h.request(http.MethodGet, "/login", nil)).Result().Cookies()[0]
+	for _, name := range []string{"standalone", "bound request"} {
+		t.Run(name, func(t *testing.T) {
+			path, location, id := "/login", "/account", ""
+			if name == "bound request" {
+				request, err := h.requests.Create(t.Context(), account.AuthRequest{}, flow.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				id = request.ID
+				path += "?request=" + id
+				location = "/authorize/callback?id=" + id
+			}
+			token := readCSRF(t, h.send(h.request(http.MethodGet, path, nil, flow)))
+			result := h.send(h.request(http.MethodPost, path, url.Values{
+				"username": {"alice"}, "password": {firstPassword}, "csrf": {token},
+			}, flow))
+			if result.Code != http.StatusSeeOther || result.Header().Get("Location") != location {
+				t.Fatalf("sign-in status %d, location %q", result.Code, result.Header().Get("Location"))
+			}
+			cookies := result.Result().Cookies()
+			if len(cookies) != 1 {
+				t.Fatalf("expected session cookie, got %d cookies", len(cookies))
+			}
+			assertAuthCookie(t, cookies[0], "__Host-vela_auth", true, false)
+			resolved, session, err := h.service.Resolve(t.Context(), cookies[0].Value)
+			if err != nil || resolved.ID != user.ID || session.ID == prior.ID || session.Kind != "full" {
+				t.Fatalf("expected a new full session: %v", err)
+			}
+			if id != "" {
+				stored, err := h.db.AuthRequestByID(t.Context(), id)
+				if err != nil || stored.SessionID == nil || *stored.SessionID != session.ID {
+					t.Fatalf("request associated with wrong session: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func TestAccountRestoresMissingFlowCookie(t *testing.T) {
+	h := newAuthWeb(t, false)
+	_, _, token := activateAccount(t, h.service, "alice")
+	session := &http.Cookie{Name: "__Host-vela_auth", Value: token}
+	result := h.send(h.request(http.MethodGet, "/account", nil, session))
+	cookies := result.Result().Cookies()
+	if result.Code != http.StatusOK || len(cookies) != 1 {
+		t.Fatalf("expected restored flow cookie, status %d, cookies %d", result.Code, len(cookies))
+	}
+	assertAuthCookie(t, cookies[0], "__Host-vela_auth_flow", true, true)
+	if !account.ValidBinding(cookies[0].Value) {
+		t.Fatal("invalid restored binding")
+	}
+	kept := h.send(h.request(http.MethodGet, "/account", nil, session, cookies[0]))
+	if kept.Code != http.StatusOK || len(kept.Result().Cookies()) != 0 {
+		t.Fatal("existing binding was replaced")
+	}
+}
