@@ -33,7 +33,7 @@ docker run -d --name "$prefix-auth" --network "$prefix" --network-alias auth.loc
     -e VELA_AUTH_CLIENT_URL=http://vela.localhost:8080 -e VELA_AUTH_CLIENT_SECRET_FILE=/secrets/client-secret \
     "${VELA_DEV_AUTH_IMAGE:-vela-auth:local}" >/dev/null
 docker run -d --name "$prefix-client" --network "$prefix" -v "$prefix-client-data:/data" \
-    -v "$prefix-socket:/socket" -e VELA_STORAGE=fs -e VELA_AUTH_SOCKET=/socket/admin.sock "${VELA_DEV_IMAGE:-vela:dev}" >/dev/null
+    -v "$prefix-socket:/socket" -e VELA_STORAGE=fs -e VELA_PUBLIC_URL=http://vela.localhost:8080 -e VELA_AUTH_SOCKET=/socket/admin.sock "${VELA_DEV_IMAGE:-vela:dev}" >/dev/null
 attempt=1
 while :; do
     if docker exec "$prefix-auth" vela-auth healthcheck >/dev/null 2>&1; then

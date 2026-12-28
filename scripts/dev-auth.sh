@@ -68,6 +68,6 @@ docker run -d --name vela-dev-auth --label "$label" --network "$network" --netwo
     "${VELA_DEV_AUTH_IMAGE:-vela-auth:local}" >/dev/null
 docker run -d --name vela-dev --label "$label" --network "$network" --network-alias vela.localhost \
     -p 127.0.0.1:8080:8080 -v vela-dev-file-data:/data -v vela-dev-socket:/socket \
-    -e VELA_STORAGE=fs -e VELA_AUTH_SOCKET=/socket/admin.sock "${VELA_DEV_IMAGE:-vela:dev}" >/dev/null
+    -e VELA_STORAGE=fs -e VELA_PUBLIC_URL=http://vela.localhost:8080 -e VELA_AUTH_SOCKET=/socket/admin.sock "${VELA_DEV_IMAGE:-vela:dev}" >/dev/null
 printf '%s\n' 'Files http://vela.localhost:8080' 'Accounts http://auth.localhost:9090/login' \
     'Create an account with docker exec vela-dev velad user create alice'
