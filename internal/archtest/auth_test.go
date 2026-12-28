@@ -10,7 +10,7 @@ func TestAuthBoundaries(t *testing.T) {
 	auth := module + "/internal/auth/"
 	allowed := map[string][]string{
 		module + "/cmd/vela-auth": {auth + "authcmd"},
-		auth + "authcmd":          {auth, "github.com/spf13/cobra", "github.com/spf13/pflag", "github.com/coreos/go-oidc/v3/oidc"},
+		auth + "authcmd":          {auth, "github.com/spf13/cobra", "github.com/spf13/pflag"},
 		auth + "config":           {module + "/api", "github.com/spf13/pflag"},
 		auth + "store":            {auth + "model", "modernc.org/sqlite"},
 		auth + "model":            {},
@@ -20,14 +20,21 @@ func TestAuthBoundaries(t *testing.T) {
 		auth + "adminsock":        {auth + "account"},
 		auth + "adminclient":      {},
 	}
-	format := `{{.ImportPath}} {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}`
+	format := `{{.ImportPath}} {{join .Imports " "}}|{{join .TestImports " "}} {{join .XTestImports " "}}`
 	out, err := exec.Command("go", "list", "-f", format, module+"/cmd/vela-auth", auth+"...").CombinedOutput()
 	if err != nil {
 		t.Fatalf("list auth imports: %v\n%s", err, out)
 	}
 	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
-		fields := strings.Fields(line)
+		production, tests, _ := strings.Cut(line, "|")
+		fields := strings.Fields(production)
 		pkg, imports := fields[0], fields[1:]
+		for _, imp := range strings.Fields(tests) {
+			if pkg == auth+"authcmd" && imp == "github.com/coreos/go-oidc/v3/oidc" {
+				continue
+			}
+			imports = append(imports, imp)
+		}
 		prefixes, known := allowed[pkg]
 		if !known {
 			t.Errorf("auth package has no import rule: %s", pkg)

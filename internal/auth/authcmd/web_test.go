@@ -24,6 +24,7 @@ const clientOrigin = "https://files.example.com"
 type authWebHarness struct {
 	db       *store.Store
 	handler  http.Handler
+	protocol func(http.ResponseWriter, *http.Request, func(http.ResponseWriter))
 	service  *account.Service
 	requests *account.AuthRequests
 	now      time.Time
@@ -44,7 +45,7 @@ func newAuthWeb(t *testing.T, insecure bool) *authWebHarness {
 
 func (h *authWebHarness) attach(t *testing.T) {
 	t.Helper()
-	handler, err := web.New(web.Options{Issuer: authOrigin, ClientURL: clientOrigin, SiteTitle: "Vela", Insecure: h.insecure,
+	handler, err := web.New(web.Options{Issuer: authOrigin, ClientURL: clientOrigin, SiteTitle: "Vela", Insecure: h.insecure, Protocol: h.protocol,
 		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}}, h.service, h.requests,
 		slog.New(slog.NewJSONHandler(&h.log, nil)), h.db.Ping)
 	if err != nil {
