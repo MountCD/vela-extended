@@ -121,3 +121,13 @@ build-auth:
 
 docker-auth:
 	docker build -f Dockerfile.auth -t vela-auth:local .
+
+.PHONY: dev-auth dev-auth-stop test-oidc
+dev-auth: docker docker-auth ## Start the local accounts stand
+	VELA_DEV_IMAGE="$(IMAGE):dev" ./scripts/dev-auth.sh
+
+dev-auth-stop: ## Stop the local accounts stand
+	./scripts/dev-auth.sh stop
+
+test-oidc: docker docker-auth ## Run the container OIDC integration test
+	VELA_DEV_IMAGE="$(IMAGE):dev" ./scripts/test-oidc.sh
