@@ -27,7 +27,7 @@ entry below. Sessions of the final review end with `done`.
 | 03.1 Structure, configuration, database | approved | 710b02d–5a76ae3 | [Sol follow-up](#notes-for-later-stages) |
 | 03.2 Accounts and sessions | approved | 92564ce–62e94f9 | [Review](../../reviews/03-2.md) |
 | 03.3 Pages for sign-in and setup | approved | 4d53784–8a84cfc | [Review](../../reviews/03-3.md) |
-| 03.4 OpenID Connect | in progress | | |
+| 03.4 OpenID Connect | review | 47e8004–6b84e9c | |
 | 03.5 Administration and image | open | | |
 | 03.6 Account pages | open | | |
 | 03 plan review | open | | |
@@ -68,6 +68,16 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 03.4 implementation. Vela Auth uses Zitadel OIDC v3.56.0 and advertises
+  the library's `client_id` and `c_hash` claims. The server rotates
+  signing keys and persists its encryption key. The callback checks the
+  browser binding and a live full session before code issuance. SQLite
+  stores a repeated-use marker until the request is cleaned up, preventing
+  later token issuance for that request. The full Go race suite, lint,
+  neutrality check, targeted protocol and storage tests, and the Chromium
+  setup scenario without JavaScript passed. The protocol test validates
+  issued tokens independently with go-oidc v3.22.0.
 
 - 03.3 implementation: Browser forms check origin, body size, and CSRF in
   that order. Missing or invalid browser bindings share the expired-request
