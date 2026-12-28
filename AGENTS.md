@@ -101,6 +101,9 @@ Use reserved example domains, documentation IP ranges, and neutral paths in sour
 - **Dependencies** are kept minimal. Current ones and why:
   - `modernc.org/sqlite`: pure-Go SQLite, which keeps the build cgo-free.
   - `github.com/spf13/cobra`: command trees, help and shell completion for both binaries.
+  - `github.com/zitadel/oidc/v3`: the Vela Auth OpenID Connect provider.
+  - `github.com/go-jose/go-jose/v4`: the pinned provider's signing-key interface.
+  - `github.com/coreos/go-oidc/v3`: independent verification in OIDC interoperability tests.
   - `github.com/oklog/ulid/v2`: ULIDs.
   - `golang.org/x/text`: Unicode NFC.
   - `golang.org/x/crypto`: Argon2id password hashing for the standalone Vela Auth server.
