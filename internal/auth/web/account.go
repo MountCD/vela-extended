@@ -19,6 +19,11 @@ func (s *server) accountRoute(w http.ResponseWriter, r *http.Request, ip netip.A
 			s.methodNotAllowed(w, "GET, HEAD")
 			return
 		}
+	case "/account/sessions/revoke":
+		if !post {
+			s.methodNotAllowed(w, "POST")
+			return
+		}
 	default:
 		if !read && !post {
 			s.methodNotAllowed(w, "GET, HEAD, POST")
@@ -31,6 +36,13 @@ func (s *server) accountRoute(w http.ResponseWriter, r *http.Request, ip netip.A
 	}
 
 	token, binding := s.cookie(r, false), s.cookie(r, true)
+	if r.URL.Path == "/logout" {
+		if post && !s.checkPost(w, r, binding, false) {
+			return
+		}
+		s.logout(w, r, token, binding)
+		return
+	}
 	resolve := s.accounts.Resolve
 	if !read || method == http.MethodHead {
 		resolve = s.accounts.InspectSession
@@ -52,6 +64,8 @@ func (s *server) accountRoute(w http.ResponseWriter, r *http.Request, ip netip.A
 	switch r.URL.Path {
 	case "/account":
 		s.showAccount(w, r, user.ID, data)
+	case "/account/sessions/revoke":
+		s.revoke(w, r, token, user, session, data)
 	default:
 		s.changeCredentials(w, r, ip, token, user, session, data)
 	}
@@ -116,4 +130,56 @@ func (s *server) changeCredentials(w http.ResponseWriter, r *http.Request, ip ne
 		data.Notice = "Password changed. Other sessions were signed out."
 	}
 	s.showAccount(w, r, user.ID, data)
+}
+
+func (s *server) revoke(w http.ResponseWriter, r *http.Request, token string, user account.User, session account.Session, data page) {
+	ids, others := r.PostForm["id"], r.PostForm["others"]
+	var target string
+	switch {
+	case len(ids) == 1 && ids[0] != "" && len(others) == 0:
+		target = ids[0]
+		if target == session.ID {
+			s.errorPage(w, http.StatusNotFound, "Session not found", "")
+			return
+		}
+	case len(ids) == 0 && len(others) == 1 && others[0] == "1":
+	default:
+		s.errorPage(w, http.StatusBadRequest, "Invalid form", "")
+		return
+	}
+	err := s.accounts.RevokeBrowserSessions(r.Context(), token, target)
+	switch {
+	case errors.Is(err, account.ErrNotSignedIn):
+		redirect(w, "/login")
+	case errors.Is(err, account.ErrUnknownSession):
+		s.errorPage(w, http.StatusNotFound, "Session not found", "")
+	case err != nil:
+		s.requestError(w, err)
+	default:
+		s.logger.Info("session_revoked", "account_id", user.ID)
+		data.Notice = "Session signed out."
+		s.showAccount(w, r, user.ID, data)
+	}
+}
+
+func (s *server) logout(w http.ResponseWriter, r *http.Request, token, binding string) {
+	user, _, err := s.accounts.InspectSession(r.Context(), token)
+	if err != nil && !errors.Is(err, account.ErrNotSignedIn) {
+		s.requestError(w, err)
+		return
+	}
+	if r.Method != http.MethodPost {
+		binding = s.ensureFlowCookie(w, r, binding)
+		s.render(w, http.StatusOK, page{Title: "Sign out of Vela?", Kind: "logout", CSRF: csrf(binding), SignedIn: err == nil})
+		return
+	}
+	if err := s.accounts.SignOut(r.Context(), token); err != nil {
+		s.requestError(w, err)
+		return
+	}
+	if user.ID != "" {
+		s.logger.Info("session_revoked", "account_id", user.ID)
+	}
+	s.setCookie(w, false, "", time.Unix(1, 0).UTC())
+	s.render(w, http.StatusOK, page{Title: "You are signed out.", ContinueURL: s.options.ClientURL})
 }

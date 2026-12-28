@@ -111,7 +111,7 @@ func (s *server) serve(raw http.ResponseWriter, r *http.Request) {
 	case "/directory/lookup":
 		route = r.URL.Path
 		s.directory(w, r, ip)
-	case "/", "/account", "/account/username", "/account/password":
+	case "/", "/account", "/account/username", "/account/password", "/account/sessions/revoke", "/logout":
 		route = r.URL.Path
 		s.accountRoute(w, r, ip)
 	case "/healthz", "/assets/style.css", "/assets/favicon.svg":

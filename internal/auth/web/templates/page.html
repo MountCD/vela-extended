@@ -16,6 +16,12 @@
     <h1>{{.Title}}</h1>
     {{if eq .Kind "account"}}
       {{template "account" .}}
+    {{else if eq .Kind "logout"}}
+      <form class="form" action="/logout" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="button button-primary" type="submit">Sign out</button>
+        {{if .SignedIn}}<a href="/account">Cancel</a>{{else}}<a href="{{.ClientURL}}">Back to files</a>{{end}}
+      </form>
     {{else if .Kind}}
       {{template "credentials" .}}
     {{else}}

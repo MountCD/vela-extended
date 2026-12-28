@@ -34,6 +34,7 @@ type Repository interface {
 	SessionCredentials(context.Context, []byte, string, func() time.Time, time.Duration, bool) (model.Credentials, model.Session, error)
 	ListSessions(context.Context, string, time.Time, time.Duration) ([]model.Session, error)
 	RevokeSession(context.Context, string, string) error
+	RevokeBrowserSessions(context.Context, []byte, string, func() time.Time, time.Duration) error
 	RevokeOthers(context.Context, string, string, func() time.Time, time.Duration) error
 	DeleteSession(context.Context, []byte) error
 	FinishSetup(context.Context, []byte, model.Credentials, string, string, []byte, func() time.Time, func(time.Time) model.Session) (model.Session, error)

@@ -4,15 +4,33 @@
 <p><a class="button" href="/account/username">Change username</a> <a class="button" href="/account/password">Change password</a></p>
 <h2>Sessions</h2>
 <table class="table">
-  <thead><tr><th scope="col">Signed in</th><th scope="col">Last active</th><th scope="col">Browser</th></tr></thead>
+  <thead><tr><th scope="col">Signed in</th><th scope="col">Last active</th><th scope="col">Browser</th><th scope="col">Sign out</th></tr></thead>
   <tbody>
   {{range .Sessions}}
     <tr>
       <td>{{utc .CreatedAt}}</td>
       <td>{{utc .LastSeenAt}}</td>
       <td>{{if .UserAgent}}{{.UserAgent}}{{else}}—{{end}}{{if eq .ID $.CurrentSession}} <strong>This session</strong>{{end}}</td>
+      <td>
+        {{if eq .ID $.CurrentSession}}
+          <a class="button" href="/logout">Sign out</a>
+        {{else}}
+          <form method="post" action="/account/sessions/revoke">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="id" value="{{.ID}}">
+            <button class="button" type="submit">Sign out</button>
+          </form>
+        {{end}}
+      </td>
     </tr>
   {{end}}
   </tbody>
 </table>
+{{if gt (len .Sessions) 1}}
+<form method="post" action="/account/sessions/revoke">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="others" value="1">
+  <button class="button" type="submit">Sign out all other sessions</button>
+</form>
+{{end}}
 {{end}}

@@ -68,6 +68,66 @@ func TestAccountPagesCredentials(t *testing.T) {
 	}
 }
 
+func TestAccountPagesSessionOwnership(t *testing.T) {
+	h := newAuthWeb(t, false)
+	_, current, token := activateAccount(t, h.service, "alice")
+	_, foreign, foreignToken := activateAccount(t, h.service, "bob")
+	const hostileAgent = "<img src=x onerror=alert(1)>"
+	other, otherToken, err := h.service.SignIn(t.Context(), account.SignInInput{
+		Username: "alice", Password: firstPassword, UserAgent: hostileAgent, IP: accountTestIP,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := &http.Cookie{Name: "__Host-vela_auth", Value: token}
+	page := h.send(h.request(http.MethodGet, "/account", nil, session))
+	assertAccountResponse(t, page, http.StatusOK, "This session")
+	if strings.Contains(page.Body.String(), hostileAgent) || !strings.Contains(page.Body.String(), "&lt;img") {
+		t.Fatal("user agent was not safely rendered")
+	}
+	if strings.Contains(page.Body.String(), foreign.ID) || strings.Contains(page.Body.String(), current.ID) {
+		t.Fatal("unavailable session was offered for revocation")
+	}
+	flow := page.Result().Cookies()[0]
+	csrf := readCSRF(t, page)
+	revoke := func(form url.Values) *httptest.ResponseRecorder {
+		form.Set("csrf", csrf)
+		return h.send(h.request(http.MethodPost, "/account/sessions/revoke", form, flow, session))
+	}
+	assertAccountResponse(t, revoke(url.Values{"id": {foreign.ID}}), http.StatusNotFound, "Session not found")
+	if _, _, err = h.service.Resolve(t.Context(), foreignToken); err != nil {
+		t.Fatal("another account's session was changed")
+	}
+	assertAccountResponse(t, revoke(url.Values{"id": {other.ID}}), http.StatusOK, "Session signed out.")
+	assertSignedOut(t, h.service, otherToken)
+	_, secondToken := signIn(t, h.service, "alice", firstPassword)
+	assertAccountResponse(t, revoke(url.Values{"others": {"1"}}), http.StatusOK, "Session signed out.")
+	assertSignedOut(t, h.service, secondToken)
+
+	h.now = h.now.Add(time.Hour)
+	confirm := h.send(h.request(http.MethodGet, "/logout", nil, flow, session))
+	assertAccountResponse(t, confirm, http.StatusOK, "Sign out of Vela?")
+	_, live, err := h.service.InspectSession(t.Context(), token)
+	if err != nil || !live.LastSeenAt.Equal(current.LastSeenAt) {
+		t.Fatalf("GET /logout modified the session: %v", err)
+	}
+	post := h.request(http.MethodPost, "/logout", url.Values{"csrf": {"incorrect"}}, flow, session)
+	assertAccountResponse(t, h.send(post), http.StatusForbidden, "Forbidden")
+	signedOut := h.send(h.request(http.MethodPost, "/logout", url.Values{"csrf": {readCSRF(t, confirm)}}, flow, session))
+	assertAccountResponse(t, signedOut, http.StatusOK, "You are signed out.")
+	cleared := signedOut.Result().Cookies()
+	if len(cleared) != 1 || cleared[0].Name != session.Name || cleared[0].MaxAge != -1 {
+		t.Fatal("session cookie was not cleared")
+	}
+	assertSignedOut(t, h.service, token)
+	for _, path := range []string{"/account", "/account/username", "/account/password"} {
+		denied := h.send(h.request(http.MethodGet, path, nil, session))
+		if denied.Code != http.StatusSeeOther || denied.Header().Get("Location") != "/login" {
+			t.Fatalf("unauthenticated %s: %d", path, denied.Code)
+		}
+	}
+}
+
 func TestAccountPasswordReentryThrottle(t *testing.T) {
 	h := newAuthWeb(t, false)
 	_, _, token := activateAccount(t, h.service, "alice")

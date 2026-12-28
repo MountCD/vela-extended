@@ -142,10 +142,19 @@ func (s *Service) RevokeOthers(ctx context.Context, userID, keepSessionID string
 	return s.repo.RevokeOthers(ctx, userID, keepSessionID, s.now, s.idle)
 }
 
+// ErrUnknownSession indicates that the requested session is unavailable to the account.
+var ErrUnknownSession = model.ErrUnknownSession
+
 // InspectSession checks a full session without updating its activity.
 func (s *Service) InspectSession(ctx context.Context, token string) (User, Session, error) {
 	credentials, session, err := s.repo.SessionCredentials(ctx, sessionHash(token), "full", s.now, s.idle, false)
 	return credentials.User, session, err
+}
+
+// RevokeBrowserSessions revokes one owned session or, with an empty ID, all
+// other sessions. The browser token must still be valid at the point of write.
+func (s *Service) RevokeBrowserSessions(ctx context.Context, token, sessionID string) error {
+	return s.repo.RevokeBrowserSessions(ctx, sessionHash(token), sessionID, s.now, s.idle)
 }
 
 // RevokeAll invalidates all sessions and in-flight logins for a user.

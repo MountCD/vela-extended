@@ -15,6 +15,9 @@ var ErrInvalidUsername = errors.New("invalid username")
 // ErrUnknownUser indicates an absent account in the local admin interface.
 var ErrUnknownUser = errors.New("unknown user")
 
+// ErrUnknownSession indicates that no matching session belongs to the account.
+var ErrUnknownSession = errors.New("unknown session")
+
 // User is the public account metadata, excluding credentials.
 type User struct {
 	ID                 string `json:"id"`

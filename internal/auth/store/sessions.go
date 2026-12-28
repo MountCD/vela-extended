@@ -171,15 +171,61 @@ func (s *Store) RevokeOthers(ctx context.Context, userID, keepSessionID string, 
 	if err != nil {
 		return fmt.Errorf("check retained session: %w", err)
 	}
-	// In-flight sign-ins were verified before this revocation.
-	if _, err = tx.ExecContext(ctx, "UPDATE users SET generation=generation+1 WHERE id=?", userID); err != nil {
-		return fmt.Errorf("advance revocation generation: %w", err)
-	}
-	if _, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id=? AND id<>?", userID, keepSessionID); err != nil {
-		return fmt.Errorf("revoke other sessions: %w", err)
+	if err = revokeOtherSessions(ctx, tx, userID, keepSessionID); err != nil {
+		return err
 	}
 	if err = tx.Commit(); err != nil {
 		return fmt.Errorf("commit session revocation: %w", err)
+	}
+	return nil
+}
+
+func revokeOtherSessions(ctx context.Context, tx *sql.Tx, userID, keepSessionID string) error {
+	// In-flight sign-ins were verified before this revocation.
+	if _, err := tx.ExecContext(ctx, "UPDATE users SET generation=generation+1 WHERE id=?", userID); err != nil {
+		return fmt.Errorf("advance revocation generation: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id=? AND id<>?", userID, keepSessionID); err != nil {
+		return fmt.Errorf("revoke other sessions: %w", err)
+	}
+	return nil
+}
+
+// RevokeBrowserSessions verifies the caller's full session and revokes its
+// target in the same transaction. A stale cookie cannot authorize the write.
+func (s *Store) RevokeBrowserSessions(ctx context.Context, tokenHash []byte, targetID string, clock func() time.Time, idle time.Duration) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin browser revocation: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := clock()
+	_, session, err := sessionCredentials(ctx, tx, tokenHash, "full", now, idle)
+	if err != nil {
+		return err
+	}
+	if targetID == "" {
+		if err = revokeOtherSessions(ctx, tx, session.UserID, session.ID); err != nil {
+			return err
+		}
+	} else {
+		result, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE id IN (
+    SELECT sessions.id FROM sessions JOIN users ON users.id=sessions.user_id
+    WHERE sessions.user_id=? AND sessions.id=? AND sessions.id<>? AND sessions.kind='full' AND `+validSession+`)`,
+			session.UserID, targetID, session.ID, now.UnixMilli(), now.Add(-idle).UnixMilli(), now.UnixMilli())
+		if err != nil {
+			return fmt.Errorf("revoke selected browser session: %w", err)
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("count revoked browser sessions: %w", err)
+		}
+		if count == 0 {
+			return model.ErrUnknownSession
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit browser revocation: %w", err)
 	}
 	return nil
 }
