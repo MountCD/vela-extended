@@ -10,6 +10,7 @@ import (
 type asset struct {
 	data        []byte
 	contentType string
+	hash        string
 }
 
 func loadAssets() (map[string]asset, error) {
@@ -23,7 +24,7 @@ func loadAssets() (map[string]asset, error) {
 		if !ok {
 			return nil, fmt.Errorf("account theme missing %s", name)
 		}
-		assets["/assets/"+name] = asset{data: item.Content, contentType: contentType}
+		assets["/assets/"+name] = asset{data: item.Content, contentType: contentType, hash: item.Hash}
 	}
 	return assets, nil
 }

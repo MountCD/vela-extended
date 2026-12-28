@@ -4,33 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}} · {{.Site}}</title>
-  <link rel="icon" href="/assets/favicon.svg">
-  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="icon" href="{{.IconURL}}">
+  <link rel="stylesheet" href="{{.StyleURL}}">
 </head>
 <body>
-  <header class="site"><span class="brand">{{.Site}}</span></header>
+  <header class="site">
+    <span class="brand">{{.Site}}</span>
+    {{if .SignedIn}}<nav aria-label="Account navigation"><a href="{{.ClientURL}}">Back to files</a> <a href="/account">Account</a></nav>{{end}}
+  </header>
   <main>
     <h1>{{.Title}}</h1>
-    {{if .Kind}}
-    <form class="form" action="{{.Action}}" method="post">
-      <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <label for="username">Username</label>
-      <input id="username" name="username" autocomplete="username" value="{{.Username}}" required{{if eq .FirstInvalid "username"}} autofocus aria-invalid="true" aria-describedby="form-error"{{end}}>
-      {{if eq .Kind "login"}}
-      <label for="password">Password</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" required{{if eq .FirstInvalid "password"}} autofocus aria-invalid="true" aria-describedby="form-error"{{end}}>
-      {{else}}
-      <label for="password">New password</label>
-      <input id="password" name="password" type="password" autocomplete="new-password" required{{if eq .FirstInvalid "password"}} autofocus aria-invalid="true" aria-describedby="form-error"{{end}}>
-      <label for="confirm">Confirm password</label>
-      <input id="confirm" name="confirm" type="password" autocomplete="new-password" required{{if eq .FirstInvalid "confirm"}} autofocus aria-invalid="true" aria-describedby="form-error"{{end}}>
-      {{end}}
-      {{if .Message}}<p class="notice notice-error" id="form-error" role="alert">{{.Message}}</p>{{end}}
-      <button class="button button-primary" type="submit">{{if eq .Kind "login"}}Sign in{{else}}Continue{{end}}</button>
-    </form>
+    {{if eq .Kind "account"}}
+      {{template "account" .}}
+    {{else if .Kind}}
+      {{template "credentials" .}}
     {{else}}
-    {{if .Message}}<p>{{.Message}}</p>{{end}}
-    {{if .ContinueURL}}<a class="button button-primary" href="{{.ContinueURL}}">Continue to Vela</a>{{end}}
+      {{if .Message}}<p>{{.Message}}</p>{{end}}
+      {{if .ContinueURL}}<a class="button button-primary" href="{{.ContinueURL}}">Continue to Vela</a>{{end}}
     {{end}}
   </main>
 </body>

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"time"
 
 	"go.xchunk.org/vela/internal/auth/account"
 )
@@ -37,7 +38,7 @@ var templates embed.FS
 
 // New loads the built-in theme and constructs the account browser routes.
 func New(opts Options, accounts *account.Service, requests *account.AuthRequests, logger *slog.Logger, ping func(context.Context) error) (http.Handler, error) {
-	pages, err := template.ParseFS(templates, "templates/*.html")
+	pages, err := template.New("").Funcs(template.FuncMap{"utc": func(value time.Time) string { return value.UTC().Format("2006-01-02 15:04 UTC") }}).ParseFS(templates, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("load account pages: %w", err)
 	}
@@ -50,11 +51,17 @@ func New(opts Options, accounts *account.Service, requests *account.AuthRequests
 }
 
 type page struct {
+	SignedIn                                                                      bool
+	CurrentSession, ClientURL, StyleURL, IconURL, Notice                          string
+	Sessions                                                                      []account.Session
 	Site, Kind, Title, Message, Action, CSRF, Username, FirstInvalid, ContinueURL string
 }
 
 func (s *server) render(w http.ResponseWriter, status int, data page) {
 	data.Site = s.options.SiteTitle
+	data.ClientURL = s.options.ClientURL
+	data.StyleURL = "/assets/style.css?v=" + s.assets["/assets/style.css"].hash
+	data.IconURL = "/assets/favicon.svg?v=" + s.assets["/assets/favicon.svg"].hash
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := s.pages.ExecuteTemplate(w, "page.html", data); err != nil {

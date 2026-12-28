@@ -1,0 +1,18 @@
+{{define "account"}}
+{{if .Notice}}<p class="notice notice-success" role="status">{{.Notice}}</p>{{end}}
+<dl><dt>Username</dt><dd>{{.Username}}</dd></dl>
+<p><a class="button" href="/account/username">Change username</a> <a class="button" href="/account/password">Change password</a></p>
+<h2>Sessions</h2>
+<table class="table">
+  <thead><tr><th scope="col">Signed in</th><th scope="col">Last active</th><th scope="col">Browser</th></tr></thead>
+  <tbody>
+  {{range .Sessions}}
+    <tr>
+      <td>{{utc .CreatedAt}}</td>
+      <td>{{utc .LastSeenAt}}</td>
+      <td>{{if .UserAgent}}{{.UserAgent}}{{else}}—{{end}}{{if eq .ID $.CurrentSession}} <strong>This session</strong>{{end}}</td>
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+{{end}}

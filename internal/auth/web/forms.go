@@ -34,7 +34,11 @@ func (s *server) cookie(r *http.Request, flow bool) string {
 }
 
 func (s *server) setCookie(w http.ResponseWriter, flow bool, token string, expiry time.Time) {
-	http.SetCookie(w, &http.Cookie{Name: s.cookieName(flow), Value: token, Path: "/", // #nosec G124 -- explicit loopback development mode may disable Secure
+	maxAge := 0
+	if token == "" {
+		maxAge = -1
+	}
+	http.SetCookie(w, &http.Cookie{MaxAge: maxAge, Name: s.cookieName(flow), Value: token, Path: "/", // #nosec G124 -- explicit loopback development mode may disable Secure
 		Secure: !s.options.Insecure, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: expiry})
 }
 
@@ -202,7 +206,13 @@ func (s *server) formError(w http.ResponseWriter, data page, err error) {
 	case errors.As(err, &throttle):
 		setRetryAfter(w, throttle.RetryAfter)
 		data.Message, data.FirstInvalid = throttle.Error(), "password"
+		if data.Kind == "change-password" || data.Kind == "change-username" {
+			data.FirstInvalid = "current-password"
+		}
 		s.render(w, http.StatusTooManyRequests, data)
+	case errors.Is(err, account.ErrInvalidCredentials):
+		data.Message, data.FirstInvalid = "The current password is incorrect.", "current-password"
+		s.render(w, http.StatusUnauthorized, data)
 	case errors.Is(err, account.ErrInvalidUsername):
 		data.Message, data.FirstInvalid = "Use letters, digits, dots, dashes and underscores.", "username"
 		s.render(w, http.StatusBadRequest, data)
@@ -238,19 +248,4 @@ func (s *server) complete(w http.ResponseWriter, r *http.Request, requestID, ses
 		return
 	}
 	redirect(w, requestURL("/authorize/callback", "id", requestID))
-}
-
-func (s *server) account(w http.ResponseWriter, r *http.Request) {
-	user, _, err := s.accounts.Resolve(r.Context(), s.cookie(r, false))
-	switch {
-	case errors.Is(err, account.ErrNotSignedIn):
-		redirect(w, "/login")
-	case err != nil:
-		s.requestError(w, err)
-	default:
-		if r.Method == http.MethodGet && s.cookie(r, true) == "" {
-			s.setCookie(w, true, account.NewBinding(), time.Time{})
-		}
-		s.render(w, http.StatusOK, page{Title: "Account", Message: user.Username})
-	}
 }

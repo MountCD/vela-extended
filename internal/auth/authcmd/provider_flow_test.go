@@ -192,6 +192,18 @@ func TestProviderAuthorizationCodeFlow(t *testing.T) {
 	if err = json.Unmarshal(infoResult.Body.Bytes(), &info); err != nil || infoResult.Code != http.StatusOK || info.Subject != user.ID || info.Username != "alice" {
 		t.Fatalf("userinfo: status %d, decode %v", infoResult.Code, err)
 	}
+	renameForm := send(h.request(http.MethodGet, "/account/username", nil))
+	rename := send(h.request(http.MethodPost, "/account/username", url.Values{
+		"username": {"alice-renamed"}, "current-password": {firstPassword},
+		"csrf": {readCSRF(t, renameForm)},
+	}))
+	assertAccountResponse(t, rename, http.StatusOK, "Username changed.")
+	updated := send(infoRequest)
+	if updated.Code != http.StatusOK || json.Unmarshal(updated.Body.Bytes(), &info) != nil ||
+		info.Subject != user.ID || info.Username != "alice-renamed" {
+		t.Fatalf("userinfo after rename: HTTP %d", updated.Code)
+	}
+
 	finishTab := func(location string) string {
 		t.Helper()
 		login := send(h.request(http.MethodGet, location, nil))

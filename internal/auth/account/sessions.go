@@ -142,6 +142,12 @@ func (s *Service) RevokeOthers(ctx context.Context, userID, keepSessionID string
 	return s.repo.RevokeOthers(ctx, userID, keepSessionID, s.now, s.idle)
 }
 
+// InspectSession checks a full session without updating its activity.
+func (s *Service) InspectSession(ctx context.Context, token string) (User, Session, error) {
+	credentials, session, err := s.repo.SessionCredentials(ctx, sessionHash(token), "full", s.now, s.idle, false)
+	return credentials.User, session, err
+}
+
 // RevokeAll invalidates all sessions and in-flight logins for a user.
 func (s *Service) RevokeAll(ctx context.Context, username string) (User, error) {
 	return s.repo.ChangeAccount(ctx, username, model.AccountChange{}, s.now)

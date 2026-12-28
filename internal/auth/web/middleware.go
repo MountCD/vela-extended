@@ -111,15 +111,16 @@ func (s *server) serve(raw http.ResponseWriter, r *http.Request) {
 	case "/directory/lookup":
 		route = r.URL.Path
 		s.directory(w, r, ip)
-	case "/account", "/healthz", "/assets/style.css", "/assets/favicon.svg":
+	case "/", "/account", "/account/username", "/account/password":
+		route = r.URL.Path
+		s.accountRoute(w, r, ip)
+	case "/healthz", "/assets/style.css", "/assets/favicon.svg":
 		route = r.URL.Path
 		if method != http.MethodGet && method != http.MethodHead {
 			s.methodNotAllowed(w, "GET, HEAD")
 			return
 		}
 		switch route {
-		case "/account":
-			s.account(w, r)
 		case "/healthz":
 			s.health(w, r)
 		default:
