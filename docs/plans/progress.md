@@ -28,7 +28,7 @@ entry below. Sessions of the final review end with `done`.
 | 03.2 Accounts and sessions | approved | 92564ce–62e94f9 | [Review](../../reviews/03-2.md) |
 | 03.3 Pages for sign-in and setup | approved | 4d53784–8a84cfc | [Review](../../reviews/03-3.md) |
 | 03.4 OpenID Connect | approved | 47e8004–a3712b9 | [Review](../../reviews/03-4.md) |
-| 03.5 Administration and image | open | | |
+| 03.5 Administration and image | blocked | a6ceb99–400d461 | [Docker build](#blocked) |
 | 03.6 Account pages | open | | |
 | 03 plan review | open | | |
 | 04.1 Access rules and database | open | | |
@@ -63,11 +63,23 @@ entry below. Sessions of the final review end with `done`.
 
 ## Blocked
 
-None.
+- 03.5 image verification. The full `make test-oidc` stops in the Docker
+  image build because the rootless VFS store runs out of disk space. The same
+  container scenario passed using temporary images made from locally built
+  static binaries. Re-run `make test-oidc` with sufficient Docker disk space
+  to verify the production Dockerfiles.
 
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 03.5 implementation. The admin socket has guarded stale-file recovery,
+  structured responses, issuer metadata, and live full-session counts.
+  Directory lookups share IP throttling with authentication. The CLI renders
+  human-readable UTC output. The local stand and OIDC CI job are configured.
+  The Go race suite, targeted admin and CLI tests, neutrality, ShellCheck and
+  the container runtime scenario with locally built binaries passed. Test
+  containers, network and volumes were removed.
 
 - 03.4 implementation. Vela Auth uses Zitadel OIDC v3.56.0 and advertises
   the library's `client_id` and `c_hash` claims. The server rotates
