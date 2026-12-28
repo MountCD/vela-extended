@@ -23,13 +23,37 @@ fi
 
 umask 077
 mkdir -p "$profile"
-if [ ! -s "$profile/client-secret" ]; then
-    openssl rand -hex 32 >"$profile/client-secret"
+if [ -L "$profile/client-secret" ]; then
+    echo "Local client secret must be a regular file" >&2
+    exit 1
 fi
+if [ ! -s "$profile/client-secret" ]; then
+    secret_tmp=$(mktemp "$profile/client-secret.XXXXXX")
+    trap 'rm -f "$secret_tmp"' EXIT
+    openssl rand -hex 32 >"$secret_tmp"
+    mv "$secret_tmp" "$profile/client-secret"
+    trap - EXIT
+fi
+chmod 600 "$profile/client-secret"
 remove
-docker network inspect "$network" >/dev/null 2>&1 || docker network create --label "$label" "$network" >/dev/null
+if owner=$(docker network inspect --format '{{ index .Labels "org.vela.auth-stand" }}' "$network" 2>/dev/null); then
+    if [ "$owner" != dev ]; then
+        echo "Network $network belongs to another project" >&2
+        exit 1
+    fi
+else
+    docker network create --label "$label" "$network" >/dev/null
+fi
 for volume in auth-data file-data socket secret; do
-    docker volume create --label "$label" "vela-dev-$volume" >/dev/null
+    name="vela-dev-$volume"
+    if owner=$(docker volume inspect --format '{{ index .Labels "org.vela.auth-stand" }}' "$name" 2>/dev/null); then
+        if [ "$owner" != dev ]; then
+            echo "Volume $name belongs to another project" >&2
+            exit 1
+        fi
+    else
+        docker volume create --label "$label" "$name" >/dev/null
+    fi
 done
 docker run --rm -i --network none -v vela-dev-secret:/secrets alpine:3.23 sh -ec '
     umask 077

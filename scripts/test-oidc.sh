@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 umask 077
-work=$(mktemp -d)
 prefix="vela-oidc-$(openssl rand -hex 8)"
+work=$(mktemp -d)
 cleanup() {
     docker rm -f "$prefix-auth" "$prefix-client" "$prefix-secret-init" >/dev/null 2>&1 || :
     docker network rm "$prefix" >/dev/null 2>&1 || :
@@ -34,7 +34,8 @@ docker run -d --name "$prefix-auth" --network "$prefix" --network-alias auth.loc
     "${VELA_DEV_AUTH_IMAGE:-vela-auth:local}" >/dev/null
 docker run -d --name "$prefix-client" --network "$prefix" -v "$prefix-client-data:/data" \
     -v "$prefix-socket:/socket" -e VELA_STORAGE=fs -e VELA_AUTH_SOCKET=/socket/admin.sock "${VELA_DEV_IMAGE:-vela:dev}" >/dev/null
-for attempt in $(seq 1 40); do
+attempt=1
+while :; do
     if docker exec "$prefix-auth" vela-auth healthcheck >/dev/null 2>&1; then
         break
     fi
@@ -43,6 +44,7 @@ for attempt in $(seq 1 40); do
         exit 1
     fi
     sleep 1
+    attempt=$((attempt + 1))
 done
 docker exec "$prefix-client" velad user create alice >"$work/account"
 VELA_TEST_ISSUER="$issuer" VELA_TEST_DIR="$work" go test -tags oidc -count=1 ./test/oidc
