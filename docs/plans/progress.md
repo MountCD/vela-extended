@@ -28,7 +28,7 @@ entry below. Sessions of the final review end with `done`.
 | 03.2 Accounts and sessions | approved | 92564ce–62e94f9 | [Review](../../reviews/03-2.md) |
 | 03.3 Pages for sign-in and setup | approved | 4d53784–8a84cfc | [Review](../../reviews/03-3.md) |
 | 03.4 OpenID Connect | approved | 47e8004–a3712b9 | [Review](../../reviews/03-4.md) |
-| 03.5 Administration and image | blocked | a6ceb99–400d461 | [Docker build](#blocked) |
+| 03.5 Administration and image | blocked | a6ceb99–e8a9826 | [Docker build](#blocked) |
 | 03.6 Account pages | open | | |
 | 03 plan review | open | | |
 | 04.1 Access rules and database | open | | |
@@ -77,7 +77,7 @@ Newest first: `stage — note`.
   structured responses, issuer metadata, and live full-session counts.
   Directory lookups share IP throttling with authentication. The CLI renders
   human-readable UTC output. The local stand and OIDC CI job are configured.
-  The Go race suite, targeted admin and CLI tests, neutrality, ShellCheck and
+  The Go race suite, targeted admin and CLI tests, neutrality, lint, ShellCheck and
   the container runtime scenario with locally built binaries passed. Test
   containers, network and volumes were removed.
 
