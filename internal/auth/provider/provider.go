@@ -132,7 +132,8 @@ func (rt *Routes) Serve(w http.ResponseWriter, r *http.Request, expired func(htt
 			return
 		}
 	case "/userinfo":
-		if r.URL.RawQuery != "" || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+		if r.URL.RawQuery != "" || len(r.Header.Values("Authorization")) != 1 || !strings.EqualFold(scheme, "Bearer") || token == "" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}

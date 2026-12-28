@@ -107,7 +107,7 @@ func TestProviderAuthorizationCodeFlow(t *testing.T) {
 	}
 
 	infoRequest := h.request(http.MethodGet, "/userinfo", nil)
-	infoRequest.Header.Set("Authorization", "Bearer "+token.Access)
+	infoRequest.Header.Set("Authorization", "bearer "+token.Access)
 	infoResult := h.send(infoRequest)
 	var info struct {
 		Subject  string `json:"sub"`
