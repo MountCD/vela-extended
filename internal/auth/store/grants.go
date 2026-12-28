@@ -59,9 +59,14 @@ func (s *Store) ResolveAccessToken(ctx context.Context, tokenID, subject string,
 }
 
 // RevokeAccessToken removes its session, cascading to associated tokens.
-func (s *Store) RevokeAccessToken(ctx context.Context, tokenID, subject string) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id=? AND id=(SELECT session_id FROM access_tokens WHERE id=?)`, subject, tokenID); err != nil {
-		return fmt.Errorf("revoke access-token session: %w", err)
+func (s *Store) RevokeAccessToken(ctx context.Context, tokenID, subject string) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id=? AND id=(SELECT session_id FROM access_tokens WHERE id=?)`, subject, tokenID)
+	if err != nil {
+		return false, fmt.Errorf("revoke access-token session: %w", err)
 	}
-	return nil
+	n, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("count revoked access-token sessions: %w", err)
+	}
+	return n != 0, nil
 }

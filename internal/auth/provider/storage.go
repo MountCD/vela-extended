@@ -28,7 +28,7 @@ type grantRepository interface {
 	ConsumeAuthCode(context.Context, []byte, func() time.Time, time.Duration) (string, error)
 	IssueAuthAccessToken(context.Context, string, string, func() time.Time, time.Duration) (time.Time, error)
 	ResolveAccessToken(context.Context, string, string, func() time.Time, time.Duration) (model.User, error)
-	RevokeAccessToken(context.Context, string, string) error
+	RevokeAccessToken(context.Context, string, string) (bool, error)
 	Ping(context.Context) error
 }
 
@@ -181,8 +181,12 @@ func (*storage) GetRefreshTokenInfo(context.Context, string, string) (string, st
 }
 
 func (s *storage) RevokeToken(ctx context.Context, id, subject, _ string) *oidc.Error {
-	if err := s.repo.RevokeAccessToken(ctx, id, subject); err != nil {
+	revoked, err := s.repo.RevokeAccessToken(ctx, id, subject)
+	if err != nil {
 		return oidc.ErrServerError()
+	}
+	if revoked && s.logger != nil {
+		s.logger.InfoContext(ctx, "session_revoked", "account_id", subject)
 	}
 	return nil
 }
