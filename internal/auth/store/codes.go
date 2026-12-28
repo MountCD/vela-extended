@@ -43,7 +43,9 @@ func (s *Store) ConsumeAuthCode(ctx context.Context, codeHash []byte, clock func
 	now := clock()
 	var id string
 	var used sql.NullInt64
-	err = tx.QueryRowContext(ctx, `SELECT id,code_used_at FROM auth_requests WHERE code_hash=?`, codeHash).Scan(&id, &used)
+	var accountID string
+	err = tx.QueryRowContext(ctx, `SELECT auth_requests.id,code_used_at,coalesce(sessions.user_id,'')
+ FROM auth_requests LEFT JOIN sessions ON sessions.id=auth_requests.session_id WHERE code_hash=?`, codeHash).Scan(&id, &used, &accountID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", model.ErrExpiredRequest
 	}
@@ -60,7 +62,7 @@ func (s *Store) ConsumeAuthCode(ctx context.Context, codeHash []byte, clock func
 		if err = tx.Commit(); err != nil {
 			return "", fmt.Errorf("commit code revocation: %w", err)
 		}
-		return "", model.ErrExpiredRequest
+		return "", model.ReusedCode{AccountID: accountID}
 	}
 	result, err := tx.ExecContext(ctx, `UPDATE auth_requests SET code_used_at=? WHERE id=? AND code_used_at IS NULL
  AND code_expires_at>? AND EXISTS (`+liveGrantSession+`)`,

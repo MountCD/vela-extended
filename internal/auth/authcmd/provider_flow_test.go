@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -209,11 +210,11 @@ func TestProviderRouteIsolation(t *testing.T) {
 func TestProviderRejectsInvalidTokenCredentials(t *testing.T) {
 	h := newAuthWeb(t, false)
 	h.now = time.Now().UTC()
-	_, session, _ := activateAccount(t, h.service, "alice")
+	user, session, _ := activateAccount(t, h.service, "alice")
 	redirectURI := clientOrigin + "/_vela/auth/callback"
 	const secret = "fixture client secret"
 	protocol, err := provider.New(t.Context(), provider.Options{Issuer: authOrigin, ClientID: "vela",
-		ClientSecret: secret, RedirectURI: redirectURI, Idle: time.Hour}, h.db, func() time.Time { return h.now })
+		ClientSecret: secret, RedirectURI: redirectURI, Idle: time.Hour, Logger: slog.New(slog.NewJSONHandler(&h.log, nil))}, h.db, func() time.Time { return h.now })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,6 +261,10 @@ func TestProviderRejectsInvalidTokenCredentials(t *testing.T) {
 			}
 		})
 	}
+	if !strings.Contains(h.log.String(), `"msg":"code_reused","account_id":"`+user.ID+`"`) {
+		t.Fatal("missing code reuse audit event")
+	}
+
 }
 
 func TestProviderSessionRevocation(t *testing.T) {

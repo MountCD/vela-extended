@@ -28,3 +28,11 @@ type SigningKey struct {
 
 // ErrExpiredRequest indicates an unavailable browser authorization request.
 var ErrExpiredRequest = errors.New("authorization request unavailable")
+
+// ReusedCode marks a rejected repeat use and carries the account ID for audit.
+type ReusedCode struct{ AccountID string }
+
+func (ReusedCode) Error() string { return ErrExpiredRequest.Error() }
+
+// Unwrap preserves the generic authorization failure.
+func (ReusedCode) Unwrap() error { return ErrExpiredRequest }

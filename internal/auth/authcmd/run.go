@@ -125,7 +125,7 @@ func serve(ctx context.Context, cfg *config.Config, logger *slog.Logger, now fun
 	}
 	protocol, err := provider.New(ctx, provider.Options{
 		Issuer: cfg.Issuer, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, RedirectURI: cfg.RedirectURI,
-		Insecure: cfg.Insecure, Idle: cfg.SessionIdle,
+		Insecure: cfg.Insecure, Idle: cfg.SessionIdle, Logger: logger,
 	}, db, now)
 	if err != nil {
 		return err

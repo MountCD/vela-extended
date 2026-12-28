@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -37,6 +38,7 @@ type storage struct {
 	requests *account.AuthRequests
 	client   client
 	idle     time.Duration
+	logger   *slog.Logger
 }
 
 var _ op.Storage = (*storage)(nil)
@@ -124,6 +126,17 @@ func (s *storage) AuthRequestByID(ctx context.Context, id string) (op.AuthReques
 func (s *storage) AuthRequestByCode(ctx context.Context, code string) (op.AuthRequest, error) {
 	digest := sha256.Sum256([]byte(code))
 	id, err := s.repo.ConsumeAuthCode(ctx, digest[:], s.now, s.idle)
+	var repeated model.ReusedCode
+	if errors.As(err, &repeated) {
+		if s.logger != nil {
+			if repeated.AccountID != "" {
+				s.logger.InfoContext(ctx, "code_reused", "account_id", repeated.AccountID)
+			} else {
+				s.logger.InfoContext(ctx, "code_reused")
+			}
+		}
+		return nil, model.ErrExpiredRequest
+	}
 	if err != nil {
 		return nil, err
 	}

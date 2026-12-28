@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 
 // Options is the validated configuration of the single relying party.
 type Options struct {
+	Logger                                      *slog.Logger
 	Issuer, ClientID, ClientSecret, RedirectURI string
 	Insecure                                    bool
 	Idle                                        time.Duration
@@ -44,7 +46,7 @@ func New(ctx context.Context, opts Options, repo repository, now func() time.Tim
 		return nil, err
 	}
 	backend := &storage{Keys: keys, repo: repo, requests: account.NewAuthRequests(repo, now, opts.Idle),
-		client: newClient(opts.ClientID, opts.RedirectURI, opts.ClientSecret, opts.Insecure), idle: opts.Idle}
+		client: newClient(opts.ClientID, opts.RedirectURI, opts.ClientSecret, opts.Insecure), idle: opts.Idle, logger: opts.Logger}
 	options := []op.Option{op.WithCORSOptions(nil), op.WithCustomEndpoints(
 		op.NewEndpoint("/authorize"), op.NewEndpoint("/token"), op.NewEndpoint("/userinfo"),
 		op.NewEndpoint("/revoke"), op.NewEndpoint("/logout"), op.NewEndpoint("/jwks"))}
