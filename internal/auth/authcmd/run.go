@@ -143,7 +143,7 @@ func serve(ctx context.Context, cfg *config.Config, logger *slog.Logger, now fun
 
 	accounts := account.NewWithSessionLimits(db, now, cfg.SessionIdle, cfg.SessionMax)
 	handler, err := web.New(web.Options{Issuer: cfg.Issuer, ClientURL: cfg.ClientURL, SiteTitle: cfg.SiteTitle,
-		Insecure: cfg.Insecure, TrustedProxies: cfg.TrustedProxies, Protocol: protocol.Serve}, accounts,
+		Insecure: cfg.Insecure, TrustedProxies: cfg.TrustedProxies, Protocol: protocol.Serve, DirectoryClient: protocol.AuthorizeDirectoryClient}, accounts,
 		account.NewAuthRequests(db, now, cfg.SessionIdle), logger, db.Ping)
 	if err != nil {
 		return err

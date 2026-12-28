@@ -15,6 +15,7 @@ import (
 
 // Options configures browser pages with validated origins and proxy settings.
 type Options struct {
+	DirectoryClient              func(context.Context, string, string) error
 	Protocol                     func(http.ResponseWriter, *http.Request, func(http.ResponseWriter))
 	Issuer, ClientURL, SiteTitle string
 	Insecure                     bool

@@ -108,6 +108,9 @@ func (s *server) serve(raw http.ResponseWriter, r *http.Request) {
 		default:
 			s.methodNotAllowed(w, "GET, HEAD, POST")
 		}
+	case "/directory/lookup":
+		route = r.URL.Path
+		s.directory(w, r, ip)
 	case "/account", "/healthz", "/assets/style.css", "/assets/favicon.svg":
 		route = r.URL.Path
 		if method != http.MethodGet && method != http.MethodHead {

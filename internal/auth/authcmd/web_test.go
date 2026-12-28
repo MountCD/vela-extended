@@ -2,6 +2,7 @@ package authcmd
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"go.xchunk.org/vela/internal/auth/account"
+	"go.xchunk.org/vela/internal/auth/provider"
 	"go.xchunk.org/vela/internal/auth/store"
 	"go.xchunk.org/vela/internal/auth/web"
 )
@@ -40,14 +42,15 @@ func (log *authLog) String() string {
 }
 
 type authWebHarness struct {
-	db       *store.Store
-	handler  http.Handler
-	protocol func(http.ResponseWriter, *http.Request, func(http.ResponseWriter))
-	service  *account.Service
-	requests *account.AuthRequests
-	now      time.Time
-	log      authLog
-	insecure bool
+	db        *store.Store
+	handler   http.Handler
+	protocol  func(http.ResponseWriter, *http.Request, func(http.ResponseWriter))
+	directory func(context.Context, string, string) error
+	service   *account.Service
+	requests  *account.AuthRequests
+	now       time.Time
+	log       authLog
+	insecure  bool
 }
 
 func newAuthWeb(t *testing.T, insecure bool) *authWebHarness {
@@ -63,7 +66,7 @@ func newAuthWeb(t *testing.T, insecure bool) *authWebHarness {
 
 func (h *authWebHarness) attach(t *testing.T) {
 	t.Helper()
-	handler, err := web.New(web.Options{Issuer: authOrigin, ClientURL: clientOrigin, SiteTitle: "Vela", Insecure: h.insecure, Protocol: h.protocol,
+	handler, err := web.New(web.Options{Issuer: authOrigin, ClientURL: clientOrigin, SiteTitle: "Vela", Insecure: h.insecure, Protocol: h.protocol, DirectoryClient: h.directory,
 		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}}, h.service, h.requests,
 		slog.New(slog.NewJSONHandler(&h.log, nil)), h.db.Ping)
 	if err != nil {
@@ -465,5 +468,47 @@ func TestAccountRestoresMissingFlowCookie(t *testing.T) {
 	kept := h.send(h.request(http.MethodGet, "/account", nil, session, cookies[0]))
 	if kept.Code != http.StatusOK || len(kept.Result().Cookies()) != 0 {
 		t.Fatal("existing binding was replaced")
+	}
+}
+
+func TestDirectoryLookup(t *testing.T) {
+	h := newAuthWeb(t, false)
+	protocol, err := provider.New(t.Context(), provider.Options{Issuer: authOrigin, ClientID: "vela", ClientSecret: "fixture client secret",
+		RedirectURI: clientOrigin + "/_vela/auth/callback", Idle: time.Hour}, h.db, func() time.Time { return h.now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.directory = protocol.AuthorizeDirectoryClient
+	h.attach(t)
+	prepareAccount(t, h.service, "pending")
+	activateAccount(t, h.service, "active")
+	prepareAccount(t, h.service, "disabled")
+	if _, err = h.service.SetDisabled(t.Context(), "disabled", true); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		status int
+	}{{"pending", 200}, {"ACTIVE", 200}, {"disabled", 404}, {"missing", 404}} {
+		request := h.request(http.MethodPost, "/directory/lookup", url.Values{"username": {tc.name}})
+		request.SetBasicAuth("vela", "fixture client secret")
+		result := h.send(request)
+		if result.Code != tc.status {
+			t.Fatalf("lookup %s: %d", tc.name, result.Code)
+		}
+	}
+	if res := h.send(h.request(http.MethodGet, "/directory/lookup", nil)); res.Code != 405 {
+		t.Fatalf("GET status %d", res.Code)
+	}
+	for i := range 11 {
+		request := h.request(http.MethodPost, "/directory/lookup", url.Values{"username": {"active"}})
+		request.SetBasicAuth("vela", "incorrect")
+		want := 401
+		if i == 10 {
+			want = 429
+		}
+		if res := h.send(request); res.Code != want {
+			t.Fatalf("invalid credentials attempt %d: %d", i, res.Code)
+		}
 	}
 }

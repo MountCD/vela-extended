@@ -185,3 +185,8 @@ func protocolError(w http.ResponseWriter, code string) {
 	w.WriteHeader(http.StatusBadRequest)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": code})
 }
+
+// AuthorizeDirectoryClient checks the configured client credentials for directory lookup.
+func (rt *Routes) AuthorizeDirectoryClient(ctx context.Context, id, secret string) error {
+	return rt.storage.AuthorizeClientIDSecret(ctx, id, secret)
+}
