@@ -19,6 +19,7 @@ import (
 	"go.xchunk.org/vela/internal/auth/account"
 	"go.xchunk.org/vela/internal/auth/adminsock"
 	"go.xchunk.org/vela/internal/auth/config"
+	"go.xchunk.org/vela/internal/auth/provider"
 	"go.xchunk.org/vela/internal/auth/store"
 	"go.xchunk.org/vela/internal/auth/web"
 )
@@ -43,6 +44,14 @@ func execute(ctx context.Context, args []string, lookup func(string) (string, bo
 		if cfg.LogFormat == "text" {
 			handler = slog.NewTextHandler(stderr, opts)
 		}
+		providerOpts := &slog.HandlerOptions{Level: cfg.LogLevel, ReplaceAttr: safeProviderLogAttr}
+		var providerHandler slog.Handler = slog.NewJSONHandler(stderr, providerOpts)
+		if cfg.LogFormat == "text" {
+			providerHandler = slog.NewTextHandler(stderr, providerOpts)
+		}
+		priorLogger := slog.Default()
+		slog.SetDefault(slog.New(providerHandler))
+		defer slog.SetDefault(priorLogger)
 		return serve(cmd.Context(), cfg, slog.New(handler), time.Now)
 	}
 	root := &cobra.Command{
@@ -94,6 +103,17 @@ func execute(ctx context.Context, args []string, lookup func(string) (string, bo
 	return root.ExecuteContext(ctx)
 }
 
+// Provider error attributes can embed redirect URLs and request details.
+func safeProviderLogAttr(groups []string, attr slog.Attr) slog.Attr {
+	if len(groups) == 0 {
+		switch attr.Key {
+		case slog.TimeKey, slog.LevelKey, slog.MessageKey:
+			return attr
+		}
+	}
+	return slog.Attr{}
+}
+
 func serve(ctx context.Context, cfg *config.Config, logger *slog.Logger, now func() time.Time) error {
 	db, err := store.Open(ctx, cfg.DB)
 	if err != nil {
@@ -101,6 +121,13 @@ func serve(ctx context.Context, cfg *config.Config, logger *slog.Logger, now fun
 	}
 	defer func() { _ = db.Close() }()
 	if err := db.Cleanup(ctx, now(), cfg.SessionIdle); err != nil {
+		return err
+	}
+	protocol, err := provider.New(ctx, provider.Options{
+		Issuer: cfg.Issuer, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, RedirectURI: cfg.RedirectURI,
+		Insecure: cfg.Insecure, Idle: cfg.SessionIdle,
+	}, db, now)
+	if err != nil {
 		return err
 	}
 	httpListener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Listen)
@@ -116,7 +143,7 @@ func serve(ctx context.Context, cfg *config.Config, logger *slog.Logger, now fun
 
 	accounts := account.NewWithSessionLimits(db, now, cfg.SessionIdle, cfg.SessionMax)
 	handler, err := web.New(web.Options{Issuer: cfg.Issuer, ClientURL: cfg.ClientURL, SiteTitle: cfg.SiteTitle,
-		Insecure: cfg.Insecure, TrustedProxies: cfg.TrustedProxies}, accounts,
+		Insecure: cfg.Insecure, TrustedProxies: cfg.TrustedProxies, Protocol: protocol.Serve}, accounts,
 		account.NewAuthRequests(db, now, cfg.SessionIdle), logger, db.Ping)
 	if err != nil {
 		return err
@@ -133,10 +160,16 @@ func serve(ctx context.Context, cfg *config.Config, logger *slog.Logger, now fun
 		defer close(cleaned)
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
+		keyTicker := time.NewTicker(24 * time.Hour)
+		defer keyTicker.Stop()
 		for {
 			select {
 			case <-cleanupContext.Done():
 				return
+			case <-keyTicker.C:
+				if err := protocol.MaintainKeys(cleanupContext); err != nil && cleanupContext.Err() == nil {
+					logger.Error("identity key maintenance failed")
+				}
 			case <-ticker.C:
 				if err := db.Cleanup(cleanupContext, now(), cfg.SessionIdle); err != nil && cleanupContext.Err() == nil {
 					logger.Error("identity cleanup failed")

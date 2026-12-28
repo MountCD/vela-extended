@@ -15,6 +15,7 @@ import (
 
 // Options configures browser pages with validated origins and proxy settings.
 type Options struct {
+	Protocol                     func(http.ResponseWriter, *http.Request, func(http.ResponseWriter))
 	Issuer, ClientURL, SiteTitle string
 	Insecure                     bool
 	TrustedProxies               []netip.Prefix

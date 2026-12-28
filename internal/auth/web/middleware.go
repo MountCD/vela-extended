@@ -122,6 +122,13 @@ func (s *server) serve(raw http.ResponseWriter, r *http.Request) {
 		default:
 			s.serveAsset(w, r)
 		}
+	case "/authorize", "/authorize/callback", "/token", "/userinfo", "/revoke", "/jwks", "/.well-known/openid-configuration":
+		if s.options.Protocol != nil {
+			route = r.URL.Path
+			s.options.Protocol(w, r, s.expired)
+			return
+		}
+		s.errorPage(w, http.StatusNotFound, "Page not found", "")
 	default:
 		s.errorPage(w, http.StatusNotFound, "Page not found", "")
 	}
