@@ -29,7 +29,7 @@ entry below. Sessions of the final review end with `done`.
 | 03.3 Pages for sign-in and setup | approved | 4d53784–8a84cfc | [Review](../../reviews/03-3.md) |
 | 03.4 OpenID Connect | approved | 47e8004–a3712b9 | [Review](../../reviews/03-4.md) |
 | 03.5 Administration and image | blocked | a6ceb99–e8a9826 | [Docker verification](#blocked) |
-| 03.6 Account pages | open | | |
+| 03.6 Account pages | in progress | c25106f–c6937bb | Build, tests and review deferred |
 | 03 plan review | open | | |
 | 04.1 Access rules and database | open | | |
 | 04.2 Principal | open | | |
@@ -74,6 +74,13 @@ entry below. Sessions of the final review end with `done`.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 03.6 implementation. The owner authorized implementing 03.6 while the
+  03.5 production-image verification is blocked. Account pages support
+  credential changes, session listing and revocation, and sign-out without
+  scripts. Browser revocation revalidates the caller and target in the write
+  transaction. Go and Chromium regression tests were added. Build, test
+  execution and review are deferred for a joint pass with 03.5.
 
 - 03.5 implementation. The admin socket has guarded stale-file recovery,
   structured responses, issuer metadata, and live full-session counts.
