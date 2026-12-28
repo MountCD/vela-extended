@@ -28,7 +28,7 @@ entry below. Sessions of the final review end with `done`.
 | 03.2 Accounts and sessions | approved | 92564ce–62e94f9 | [Review](../../reviews/03-2.md) |
 | 03.3 Pages for sign-in and setup | approved | 4d53784–8a84cfc | [Review](../../reviews/03-3.md) |
 | 03.4 OpenID Connect | approved | 47e8004–a3712b9 | [Review](../../reviews/03-4.md) |
-| 03.5 Administration and image | blocked | a6ceb99–e8a9826 | [Docker build](#blocked) |
+| 03.5 Administration and image | blocked | a6ceb99–e8a9826 | [Docker verification](#blocked) |
 | 03.6 Account pages | open | | |
 | 03 plan review | open | | |
 | 04.1 Access rules and database | open | | |
@@ -63,11 +63,13 @@ entry below. Sessions of the final review end with `done`.
 
 ## Blocked
 
-- 03.5 image verification. The full `make test-oidc` stops in the Docker
-  image build because the rootless VFS store runs out of disk space. The same
-  container scenario passed using temporary images made from locally built
-  static binaries. Re-run `make test-oidc` with sufficient Docker disk space
-  to verify the production Dockerfiles.
+- 03.5 image verification. The first `make test-oidc` build ran out of
+  space in the rootless Docker VFS store. After clearing the Go build cache,
+  the retry reached `go mod download` in the Go builder image but could not
+  verify the TLS certificate for the Go proxy. The same container scenario
+  passed using temporary images made from locally built static binaries.
+  The production Dockerfiles still need a successful run in CI or an
+  environment where the builder trusts the Go proxy's certificate.
 
 ## Notes for later stages
 
