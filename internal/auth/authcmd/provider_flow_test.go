@@ -192,6 +192,43 @@ func TestProviderAuthorizationCodeFlow(t *testing.T) {
 	if err = json.Unmarshal(infoResult.Body.Bytes(), &info); err != nil || infoResult.Code != http.StatusOK || info.Subject != user.ID || info.Username != "alice" {
 		t.Fatalf("userinfo: status %d, decode %v", infoResult.Code, err)
 	}
+	finishTab := func(location string) string {
+		t.Helper()
+		login := send(h.request(http.MethodGet, location, nil))
+		if login.Code != http.StatusSeeOther {
+			t.Fatalf("tab sign-in status %d", login.Code)
+		}
+		callback := send(h.request(http.MethodGet, login.Header().Get("Location"), nil))
+		target, err := url.Parse(callback.Header().Get("Location"))
+		if err != nil || callback.Code != http.StatusFound || target.Query().Get("code") == "" {
+			t.Fatalf("tab callback status %d, error %v", callback.Code, err)
+		}
+		return target.Query().Get("code")
+	}
+	usedCode, waitingCode := finishTab(first), finishTab(second)
+	exchangeTab := func(code string) *httptest.ResponseRecorder {
+		r := h.request(http.MethodPost, "/token", url.Values{
+			"grant_type": {"authorization_code"}, "redirect_uri": {redirectURI}, "code_verifier": {verifier}, "code": {code},
+		})
+		r.SetBasicAuth("vela", url.QueryEscape("fixture client secret"))
+		return send(r)
+	}
+	tabExchange := exchangeTab(usedCode)
+	var tabToken struct {
+		Access string `json:"access_token"`
+		ID     string `json:"id_token"`
+	}
+	if err = json.Unmarshal(tabExchange.Body.Bytes(), &tabToken); err != nil || tabExchange.Code != http.StatusOK || tabToken.Access == "" {
+		t.Fatalf("tab exchange: status %d, error %v", tabExchange.Code, err)
+	}
+	if res := exchangeTab(usedCode); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "invalid_grant") {
+		t.Fatalf("repeat exchange status %d", res.Code)
+	}
+	tabInfo := h.request(http.MethodGet, "/userinfo", nil)
+	tabInfo.Header.Set("Authorization", "Bearer "+tabToken.Access)
+	if res := send(tabInfo); res.Code != http.StatusUnauthorized && res.Code != http.StatusForbidden {
+		t.Fatalf("token after repeated code use: %d", res.Code)
+	}
 	for _, value := range []string{token.Access, token.Access, "unknown-token"} {
 		revoke := h.request(http.MethodPost, "/revoke", url.Values{"token": {value}})
 		revoke.SetBasicAuth("vela", url.QueryEscape("fixture client secret"))
@@ -205,7 +242,10 @@ func TestProviderAuthorizationCodeFlow(t *testing.T) {
 	if result := send(infoRequest); result.Code != http.StatusForbidden && result.Code != http.StatusUnauthorized {
 		t.Fatalf("revoked session still usable: %d", result.Code)
 	}
-	for _, secret := range []string{parts.Get("code"), token.Access, token.ID, "fixture client secret", sessionToken, "fixture-state", "fixture-nonce"} {
+	if res := exchangeTab(waitingCode); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "invalid_grant") {
+		t.Fatalf("pending exchange after HTTP revocation: %d", res.Code)
+	}
+	for _, secret := range []string{parts.Get("code"), token.Access, token.ID, "fixture client secret", sessionToken, cookies[0].Value, verifier, usedCode, waitingCode, tabToken.Access, tabToken.ID, "fixture-state", "fixture-nonce"} {
 		if strings.Contains(h.log.String(), secret) {
 			t.Fatal("protocol log contains sensitive material")
 		}
