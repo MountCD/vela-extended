@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +22,23 @@ import (
 const authOrigin = "https://auth.example.com"
 const clientOrigin = "https://files.example.com"
 
+type authLog struct {
+	mutex  sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (log *authLog) Write(data []byte) (int, error) {
+	log.mutex.Lock()
+	defer log.mutex.Unlock()
+	return log.buffer.Write(data)
+}
+
+func (log *authLog) String() string {
+	log.mutex.Lock()
+	defer log.mutex.Unlock()
+	return log.buffer.String()
+}
+
 type authWebHarness struct {
 	db       *store.Store
 	handler  http.Handler
@@ -28,7 +46,7 @@ type authWebHarness struct {
 	service  *account.Service
 	requests *account.AuthRequests
 	now      time.Time
-	log      bytes.Buffer
+	log      authLog
 	insecure bool
 }
 

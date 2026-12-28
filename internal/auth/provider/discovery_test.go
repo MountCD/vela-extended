@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"testing"
 )
@@ -16,13 +17,18 @@ func TestDiscoveryIDTokenClaims(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("discovery status %d", response.Code)
 	}
-	var metadata struct {
-		Issuer string   `json:"issuer"`
-		Claims []string `json:"claims_supported"`
+	fixture, err := os.ReadFile("testdata/discovery.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	err := json.Unmarshal(response.Body.Bytes(), &metadata)
-	expected := []string{"iss", "sub", "aud", "exp", "iat", "auth_time", "nonce", "amr", "at_hash", "azp", "preferred_username", "client_id", "c_hash"}
-	if err != nil || metadata.Issuer != issuer || !reflect.DeepEqual(metadata.Claims, expected) {
-		t.Fatalf("incorrect discovery claims: %+v, %v", metadata, err)
+	var got, want map[string]any
+	if err := json.Unmarshal(fixture, &want); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("discovery differs from fixture: %s", response.Body.String())
 	}
 }

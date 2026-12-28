@@ -4,12 +4,14 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
+	"io"
 	"log/slog"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,14 +25,60 @@ func TestProviderAuthorizationCodeFlow(t *testing.T) {
 	h := newAuthWeb(t, false)
 	h.now = time.Now().UTC()
 	user, _, sessionToken := activateAccount(t, h.service, "alice")
+	var providerTime atomic.Int64
+	providerTime.Store(h.now.UnixMilli())
 	redirectURI := clientOrigin + "/_vela/auth/callback"
 	protocol, err := provider.New(t.Context(), provider.Options{Issuer: authOrigin, ClientID: "vela",
-		ClientSecret: "fixture client secret", RedirectURI: redirectURI, Idle: 7 * 24 * time.Hour}, h.db, func() time.Time { return h.now })
+		ClientSecret: "fixture client secret", RedirectURI: redirectURI, Idle: 7 * 24 * time.Hour, Logger: slog.New(slog.NewJSONHandler(&h.log, nil))}, h.db, func() time.Time { return time.UnixMilli(providerTime.Load()) })
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.protocol = protocol.Serve
 	h.attach(t)
+	prior := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&h.log, &slog.HandlerOptions{ReplaceAttr: safeProviderLogAttr})))
+	t.Cleanup(func() { slog.SetDefault(prior) })
+	server := httptest.NewTLSServer(h.handler)
+	t.Cleanup(server.Close)
+	target, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, err := url.Parse(authOrigin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := server.Client()
+	transport := client.Transport
+	client.Transport = authTestTransport(func(r *http.Request) (*http.Response, error) {
+		request := r.Clone(r.Context())
+		request.URL.Scheme, request.URL.Host = target.Scheme, target.Host
+		return transport.RoundTrip(request)
+	})
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client.Jar, err = cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Jar.SetCookies(origin, []*http.Cookie{{Name: "__Host-vela_auth", Value: sessionToken, Secure: true, Path: "/"}})
+	send := func(r *http.Request) *httptest.ResponseRecorder {
+		t.Helper()
+		r.RequestURI = ""
+		res, err := client.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		out := httptest.NewRecorder()
+		for key, values := range res.Header {
+			out.Header()[key] = values
+		}
+		out.WriteHeader(res.StatusCode)
+		if _, err = io.Copy(out, res.Body); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
 	verifier := strings.Repeat("x", 44)
 	challenge := sha256.Sum256([]byte(verifier))
 	query := url.Values{
@@ -38,15 +86,39 @@ func TestProviderAuthorizationCodeFlow(t *testing.T) {
 		"state": {"fixture-state"}, "nonce": {"fixture-nonce"}, "code_challenge_method": {"S256"},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])},
 	}
-	authorize := h.send(h.request(http.MethodGet, "/authorize?"+query.Encode(), nil))
+	authorize := send(h.request(http.MethodGet, "/authorize?"+query.Encode(), nil))
 	cookies := authorize.Result().Cookies()
 	if authorize.Code != http.StatusFound || len(cookies) != 1 {
 		t.Fatalf("authorization response: status %d, cookies %d", authorize.Code, len(cookies))
 	}
-	login := h.send(h.request(http.MethodGet, authorize.Header().Get("Location"), nil, cookies[0],
-		&http.Cookie{Name: "__Host-vela_auth", Value: sessionToken}))
+	login := send(h.request(http.MethodGet, authorize.Header().Get("Location"), nil))
 	if login.Code != http.StatusSeeOther {
 		t.Fatalf("sign-in continuation: %d", login.Code)
+	}
+	locations := make(chan string, 2)
+	for range 2 {
+		go func() {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, authOrigin+"/authorize?"+query.Encode(), nil)
+			if err != nil {
+				locations <- ""
+				return
+			}
+			res, err := client.Do(req)
+			if err != nil {
+				locations <- ""
+				return
+			}
+			defer func() { _ = res.Body.Close() }()
+			if res.StatusCode != http.StatusFound {
+				locations <- ""
+				return
+			}
+			locations <- res.Header.Get("Location")
+		}()
+	}
+	first, second := <-locations, <-locations
+	if first == "" || second == "" || first == second {
+		t.Fatal("concurrent authorizations did not create two independent requests")
 	}
 	callbackPath := login.Header().Get("Location")
 	wrong := h.send(h.request(http.MethodGet, "/login", nil)).Result().Cookies()[0]
@@ -56,7 +128,7 @@ func TestProviderAuthorizationCodeFlow(t *testing.T) {
 			t.Fatalf("callback with no matching browser binding: %d", rejected.Code)
 		}
 	}
-	callback := h.send(h.request(http.MethodGet, login.Header().Get("Location"), nil, cookies[0]))
+	callback := send(h.request(http.MethodGet, login.Header().Get("Location"), nil))
 	if callback.Code != http.StatusFound {
 		t.Fatalf("callback: %d", callback.Code)
 	}
@@ -75,7 +147,7 @@ func TestProviderAuthorizationCodeFlow(t *testing.T) {
 		"grant_type": {"authorization_code"}, "redirect_uri": {redirectURI}, "code_verifier": {verifier}, "code": {parts.Get("code")},
 	})
 	tokenRequest.SetBasicAuth("vela", url.QueryEscape("fixture client secret"))
-	exchange := h.send(tokenRequest)
+	exchange := send(tokenRequest)
 	var token struct {
 		Access  string `json:"access_token"`
 		ID      string `json:"id_token"`
@@ -85,11 +157,6 @@ func TestProviderAuthorizationCodeFlow(t *testing.T) {
 		token.Access == "" || token.ID == "" || token.Refresh != "" {
 		t.Fatalf("token exchange: status %d, decode %v", exchange.Code, err)
 	}
-	client := &http.Client{Transport: authTestTransport(func(r *http.Request) (*http.Response, error) {
-		recorder := httptest.NewRecorder()
-		h.handler.ServeHTTP(recorder, r)
-		return recorder.Result(), nil
-	})}
 	verifyCtx := oidc.ClientContext(t.Context(), client)
 	verifierConfig := &oidc.Config{ClientID: "vela", SupportedSigningAlgs: []string{"RS256"}}
 	identity, err := oidc.NewVerifier(authOrigin, oidc.NewRemoteKeySet(verifyCtx, authOrigin+"/jwks"), verifierConfig).Verify(verifyCtx, token.ID)
@@ -117,7 +184,7 @@ func TestProviderAuthorizationCodeFlow(t *testing.T) {
 
 	infoRequest := h.request(http.MethodGet, "/userinfo", nil)
 	infoRequest.Header.Set("Authorization", "bearer "+token.Access)
-	infoResult := h.send(infoRequest)
+	infoResult := send(infoRequest)
 	var info struct {
 		Subject  string `json:"sub"`
 		Username string `json:"preferred_username"`
@@ -125,12 +192,17 @@ func TestProviderAuthorizationCodeFlow(t *testing.T) {
 	if err = json.Unmarshal(infoResult.Body.Bytes(), &info); err != nil || infoResult.Code != http.StatusOK || info.Subject != user.ID || info.Username != "alice" {
 		t.Fatalf("userinfo: status %d, decode %v", infoResult.Code, err)
 	}
-	revoke := h.request(http.MethodPost, "/revoke", url.Values{"token": {token.Access}})
-	revoke.SetBasicAuth("vela", url.QueryEscape("fixture client secret"))
-	if result := h.send(revoke); result.Code != http.StatusOK {
-		t.Fatalf("revocation: %d", result.Code)
+	for _, value := range []string{token.Access, token.Access, "unknown-token"} {
+		revoke := h.request(http.MethodPost, "/revoke", url.Values{"token": {value}})
+		revoke.SetBasicAuth("vela", url.QueryEscape("fixture client secret"))
+		if result := send(revoke); result.Code != http.StatusOK {
+			t.Fatalf("revocation: %d", result.Code)
+		}
 	}
-	if result := h.send(infoRequest); result.Code != http.StatusForbidden && result.Code != http.StatusUnauthorized {
+	if strings.Count(h.log.String(), `"msg":"session_revoked","account_id":"`+user.ID+`"`) != 1 {
+		t.Fatal("expected exactly one session revocation audit event")
+	}
+	if result := send(infoRequest); result.Code != http.StatusForbidden && result.Code != http.StatusUnauthorized {
 		t.Fatalf("revoked session still usable: %d", result.Code)
 	}
 	for _, secret := range []string{parts.Get("code"), token.Access, token.ID, "fixture client secret", sessionToken, "fixture-state", "fixture-nonce"} {
@@ -138,6 +210,25 @@ func TestProviderAuthorizationCodeFlow(t *testing.T) {
 			t.Fatal("protocol log contains sensitive material")
 		}
 	}
+	providerTime.Add((90*24*time.Hour + time.Millisecond).Milliseconds())
+	if err = protocol.MaintainKeys(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	checkPublishedKey := func() error {
+		_, err := oidc.NewVerifier(authOrigin, oidc.NewRemoteKeySet(verifyCtx, authOrigin+"/jwks"), verifierConfig).Verify(verifyCtx, token.ID)
+		return err
+	}
+	if err = checkPublishedKey(); err != nil {
+		t.Fatalf("retired key unavailable through JWKS: %v", err)
+	}
+	providerTime.Add((24 * time.Hour).Milliseconds())
+	if err = protocol.MaintainKeys(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = checkPublishedKey(); err == nil {
+		t.Fatal("retired key still published at retention deadline")
+	}
+
 }
 
 type authTestTransport func(*http.Request) (*http.Response, error)
@@ -234,6 +325,7 @@ func TestProviderRejectsInvalidTokenCredentials(t *testing.T) {
 	for _, test := range []struct{ name, verifier, secret string }{
 		{"incorrect verifier", strings.Repeat("y", 44), secret},
 		{"incorrect secret", verifier, "incorrect"},
+		{"expired code", verifier, secret},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -262,6 +354,9 @@ func TestProviderRejectsInvalidTokenCredentials(t *testing.T) {
 				req.SetBasicAuth("vela", url.QueryEscape(password))
 				return h.send(req).Code
 			}
+			if test.name == "expired code" {
+				h.now = h.now.Add(time.Minute)
+			}
 			if status := post(test.secret, test.verifier); status < 400 {
 				t.Fatalf("invalid credentials accepted: %d", status)
 			}
@@ -281,7 +376,7 @@ func TestProviderSessionRevocation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newAuthWeb(t, false)
 			ctx := t.Context()
-			user, session, cookie := activateAccount(t, h.service, "alice")
+			_, session, cookie := activateAccount(t, h.service, "alice")
 			clock := func() time.Time { return h.now }
 			const idle = time.Hour
 			protocol, err := provider.New(ctx, provider.Options{Issuer: authOrigin, ClientID: "vela",
@@ -292,33 +387,40 @@ func TestProviderSessionRevocation(t *testing.T) {
 			h.protocol = protocol.Serve
 			h.attach(t)
 			binding := account.NewBinding()
-			bindingHash := sha256.Sum256([]byte(binding))
-			var waiting [32]byte
-			for _, phase := range []string{"issued", "waiting"} {
-				request, err := h.requests.Create(ctx, account.AuthRequest{}, binding)
+			verifier := strings.Repeat("x", 44)
+			challenge := sha256.Sum256([]byte(verifier))
+			var codes []string
+			for range 2 {
+				request, err := h.requests.Create(ctx, account.AuthRequest{ClientID: "vela", RedirectURI: clientOrigin + "/_vela/auth/callback", Scopes: "openid", CodeChallenge: base64.RawURLEncoding.EncodeToString(challenge[:])}, binding)
 				if err != nil {
 					t.Fatal(err)
 				}
 				if err = h.requests.Complete(ctx, request.ID, session.ID); err != nil {
 					t.Fatal(err)
 				}
-				hash := sha256.Sum256([]byte(phase))
-				if err = h.db.SaveBoundCode(ctx, request.ID, bindingHash[:], hash[:], clock, idle); err != nil {
-					t.Fatal(err)
+				res := h.send(h.request(http.MethodGet, "/authorize/callback?id="+request.ID, nil, &http.Cookie{Name: "__Host-vela_auth_flow", Value: binding}))
+				location, err := url.Parse(res.Header().Get("Location"))
+				if err != nil || res.Code != http.StatusFound || location.Query().Get("code") == "" {
+					t.Fatalf("callback status %d, error %v", res.Code, err)
 				}
-				if phase == "waiting" {
-					waiting = hash
-					continue
-				}
-				if _, err = h.db.ConsumeAuthCode(ctx, hash[:], clock, idle); err != nil {
-					t.Fatal(err)
-				}
-				if _, err = h.db.IssueAuthAccessToken(ctx, request.ID, "fixture-token", clock, idle); err != nil {
-					t.Fatal(err)
-				}
+				codes = append(codes, location.Query().Get("code"))
 			}
-			if _, err = h.db.ResolveAccessToken(ctx, "fixture-token", user.ID, clock, idle); err != nil {
-				t.Fatal(err)
+			exchange := func(code string) *httptest.ResponseRecorder {
+				token := h.request(http.MethodPost, "/token", url.Values{"grant_type": {"authorization_code"}, "code": {code}, "code_verifier": {verifier}, "redirect_uri": {clientOrigin + "/_vela/auth/callback"}})
+				token.SetBasicAuth("vela", url.QueryEscape("fixture client secret"))
+				return h.send(token)
+			}
+			first := exchange(codes[0])
+			var response struct {
+				Access string `json:"access_token"`
+			}
+			if err := json.Unmarshal(first.Body.Bytes(), &response); err != nil || first.Code != http.StatusOK || response.Access == "" {
+				t.Fatalf("token status %d, error %v", first.Code, err)
+			}
+			info := h.request(http.MethodGet, "/userinfo", nil)
+			info.Header.Set("Authorization", "Bearer "+response.Access)
+			if res := h.send(info); res.Code != http.StatusOK {
+				t.Fatalf("userinfo before revocation: %d", res.Code)
 			}
 			switch name {
 			case "sign out":
@@ -333,11 +435,11 @@ func TestProviderSessionRevocation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = h.db.ResolveAccessToken(ctx, "fixture-token", user.ID, clock, idle); !errors.Is(err, account.ErrExpiredRequest) {
-				t.Fatalf("access token survived session revocation: %v", err)
+			if res := h.send(info); res.Code != http.StatusUnauthorized && res.Code != http.StatusForbidden {
+				t.Fatalf("userinfo after revocation: %d", res.Code)
 			}
-			if _, err = h.db.ConsumeAuthCode(ctx, waiting[:], clock, idle); !errors.Is(err, account.ErrExpiredRequest) {
-				t.Fatalf("pending code survived session revocation: %v", err)
+			if res := exchange(codes[1]); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "invalid_grant") {
+				t.Fatalf("pending exchange after revocation: %d", res.Code)
 			}
 		})
 	}
