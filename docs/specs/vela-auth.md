@@ -132,6 +132,7 @@ CREATE TABLE auth_requests (
     code_hash       BLOB    UNIQUE,
     code_expires_at INTEGER,
     code_used_at    INTEGER,
+    code_replayed_at INTEGER,
     created_at      INTEGER NOT NULL,
     expires_at      INTEGER NOT NULL
 ) STRICT;
@@ -144,6 +145,7 @@ CREATE TABLE access_tokens (
     expires_at      INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX access_tokens_session ON access_tokens (session_id);
+CREATE INDEX access_tokens_auth_request ON access_tokens (auth_request_id);
 
 CREATE TABLE signing_keys (
     id         TEXT    PRIMARY KEY,
