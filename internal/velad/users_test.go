@@ -36,7 +36,7 @@ func TestUserCommandErrors(t *testing.T) {
 	for code, want := range map[string]string{
 		"invalid_request": "invalid account request", "invalid_username": `invalid account name "bob"`,
 		"unknown_user": `no account named "bob"`, "username_taken": `account name "bob" is already taken`,
-		"internal": "Vela Auth internal error",
+		"internal": "internal error from Vela Auth",
 	} {
 		if result := userCommandError("bob", &adminclient.Error{Code: code}); result.Error() != want {
 			t.Errorf("%s: %q, want %q", code, result, want)

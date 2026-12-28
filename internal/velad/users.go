@@ -58,7 +58,7 @@ func userCommandError(name string, err error) error {
 	case "invalid_request":
 		return errors.New("invalid account request")
 	default:
-		return errors.New("Vela Auth internal error")
+		return errors.New("internal error from Vela Auth")
 	}
 }
 

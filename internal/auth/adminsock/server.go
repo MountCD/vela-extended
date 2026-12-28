@@ -75,7 +75,7 @@ func ListenAdmin(path string) (net.Listener, error) {
 		if before.Mode()&os.ModeSocket == 0 {
 			return nil, errors.New("admin socket path is occupied")
 		}
-		conn, dialErr := net.DialTimeout("unix", path, time.Second)
+		conn, dialErr := (&net.Dialer{Timeout: time.Second}).DialContext(context.Background(), "unix", path)
 		if dialErr == nil {
 			_ = conn.Close()
 			return nil, errors.New("admin socket is already in use")
