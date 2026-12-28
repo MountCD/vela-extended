@@ -26,7 +26,7 @@ entry below. Sessions of the final review end with `done`.
 | 02 plan review | open | | |
 | 03.1 Structure, configuration, database | approved | 710b02d–5a76ae3 | [Sol follow-up](#notes-for-later-stages) |
 | 03.2 Accounts and sessions | approved | 92564ce–62e94f9 | [Review](../../reviews/03-2.md) |
-| 03.3 Pages for sign-in and setup | open | | |
+| 03.3 Pages for sign-in and setup | review | 4d53784–be5cac6 | |
 | 03.4 OpenID Connect | open | | |
 | 03.5 Administration and image | open | | |
 | 03.6 Account pages | open | | |
@@ -68,6 +68,15 @@ None.
 ## Notes for later stages
 
 Newest first: `stage — note`.
+
+- 03.3 implementation: Browser forms check origin, body size, and CSRF in
+  that order. Missing or invalid browser bindings share the expired-request
+  page. A late authorization request failure preserves the new local session.
+  A minimal authenticated account page completes standalone sign-in. The
+  OIDC callback is wired in 03.4. The Go race suite, lint, neutrality checks,
+  all 26 Chromium tests, and nginx E2E passed. Example validation passed with
+  nginx:1.30-alpine and Caddy 2.10.2 after Docker ran out of space unpacking
+  nginx:stable.
 
 - 03.2 implementation: Sign-in checks both limiter buckets before verification.
   A successful sign-in refreshes an older supported password hash in the
