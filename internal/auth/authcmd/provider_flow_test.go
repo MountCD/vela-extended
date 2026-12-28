@@ -60,6 +60,9 @@ func TestProviderAuthorizationCodeFlow(t *testing.T) {
 	if callback.Code != http.StatusFound {
 		t.Fatalf("callback: %d", callback.Code)
 	}
+	if otherTab := h.send(h.request(http.MethodGet, callbackPath, nil, cookies[0])); otherTab.Code != http.StatusBadRequest {
+		t.Fatalf("a second tab received a new authorization response: %d", otherTab.Code)
+	}
 	redirect, err := url.Parse(callback.Header().Get("Location"))
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +95,12 @@ func TestProviderAuthorizationCodeFlow(t *testing.T) {
 	identity, err := oidc.NewVerifier(authOrigin, oidc.NewRemoteKeySet(verifyCtx, authOrigin+"/jwks"), verifierConfig).Verify(verifyCtx, token.ID)
 	if err != nil || identity.Subject != user.ID || identity.Nonce != "fixture-nonce" {
 		t.Fatalf("independent ID token verification failed: %v", err)
+	}
+	if lifetime := identity.Expiry.Sub(identity.IssuedAt); lifetime < 5*time.Minute-time.Second || lifetime > 5*time.Minute {
+		t.Fatalf("ID token lifetime was %v", lifetime)
+	}
+	if _, err := oidc.NewVerifier(authOrigin, &oidc.StaticKeySet{}, verifierConfig).Verify(verifyCtx, token.ID); err == nil {
+		t.Fatal("ID token was accepted without its signing key")
 	}
 	if err := identity.VerifyAccessToken(token.Access); err != nil {
 		t.Fatal(err)
