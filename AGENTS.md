@@ -63,6 +63,12 @@ server ──► service ──► interfaces declared in service (deps.go)
 
 `internal/archtest` enforces these rules; extend it when you add a package.
 
+The standalone account server lives in `cmd/vela-auth` and `internal/auth`.
+The `authcmd` package wires the browser routes (`web`), OIDC provider
+(`provider`), account and session rules (`account`), SQLite data (`store`)
+and the administrative Unix socket (`adminsock`). `velad user` uses only
+`internal/auth/adminclient` to reach that socket.
+
 ## Commands
 
 ```bash
@@ -74,6 +80,9 @@ make test-e2e   # nginx end-to-end test (needs Docker, Linux host networking)
 make dev        # velad on 127.0.0.1:8080 in direct mode with ./.dev-data; prints an admin key
 make docker     # local image build
 make dist       # CLI release archives for 6 platforms + checksums.txt (needs zip)
+make build-auth # bin/vela-auth
+make dev-auth   # start the local Docker stand for accounts
+make test-oidc  # verify the account server in Docker
 make test-s3    # R2/S3 contracts, delivery and migration against MinIO (needs Docker)
 make check-neutrality   # scan for private deployment values (needs Python 3)
 make validate-examples  # validate nginx and Caddy examples (needs Docker and OpenSSL)
@@ -135,6 +144,12 @@ The [management contract](docs/specs/webui-management.md) governs opt-in writes.
 13. In accel mode, velad never sends `Cache-Control` directly (nginx would forward it *and* add the `X-Vela-Cache-Control` copy); the e2e test checks that every header arrives exactly once and nothing internal leaks.
 14. Web sessions (`docs/web-auth.md`) are read-only by default. `VELA_WEB_WRITE=on` permits writes by `rw` and `admin` sessions within their prefixes. Recheck authority inside the transaction. Key sessions re-read their key on every request (revocation is immediate) and see only the anonymous view plus their key's prefix; elsewhere they get the anonymous answer, 404 included. Every response for a session is `private, no-store`, public responses vary by `Cookie`, sign-in and sign-out accept only same-origin POSTs, and failed sign-ins are rate limited per IP. While sign-in is enabled, every upload except raster images, audio, video, PDF and plain text is served with a CSP sandbox, because the origin holds the session cookie.
 15. Symlinks (`docs/SPEC-symlinks.md`) resolve one level, by object ID, to a file. The key prefix must cover the symlink's path and its target's current path, at creation and on every authenticated read (a target outside the prefix is `gone`, 404 to download, never 403). Anonymous delivery, the index, web sessions and signed links use the effective visibility, the stricter of the symlink's and its target's, and need a live target. Content is never written through a symlink (`409 is_symlink`), and symlinks never reference or queue blobs.
+16. Vela Auth binds OIDC requests to their initiating browser and only completes
+    a request with a live full session. Access tokens and prepared grants
+    depend on that session. Logs omit submitted usernames, browser bindings,
+    passwords, codes and tokens. Browser mutations check origin and CSRF,
+    and session revocation checks both the caller and target in the write
+    transaction.
 
 ## What counts as a breaking change in API v1
 

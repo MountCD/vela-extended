@@ -8,6 +8,10 @@
   `VELA_WEB_AUTH=on`. Write-capable sessions can upload, organize files,
   edit metadata and visibility, and restore trash groups without scripts.
 
+- Add the standalone Vela Auth server, its OpenID Connect provider and local
+  account administration. Signed-in users can change their username or
+  password and manage sessions in the browser without scripts.
+
 ## v0.11.1 — 2026-12-21
 
 ### Fixed
