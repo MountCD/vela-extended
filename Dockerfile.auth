@@ -21,3 +21,5 @@ ENV VELA_AUTH_DB=/data/auth.sqlite \
     VELA_AUTH_SOCKET=/socket/admin.sock
 VOLUME ["/data", "/socket"]
 ENTRYPOINT ["/usr/local/bin/vela-auth"]
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD ["/usr/local/bin/vela-auth", "healthcheck"]
