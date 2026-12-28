@@ -526,10 +526,12 @@ Unix socket, mode 0600, in a directory with mode 0700. A stale socket file is
 removed only if connecting to it is refused; a live one is an error. HTTP on
 it: `POST /users/{operation}`, JSON, body at most 4 KiB, unknown fields refused.
 Errors: `400 invalid_username`, `404 unknown_user`, `409 username_taken`, `500
-internal`, as `{"error":"CODE"}`.
+internal`, as `{"error":"CODE"}`. Malformed requests receive
+`400 invalid_request`.
 
 User DTO: `id`, `username`, `status`, `created_at`, `last_login_at`,
-`temporary_expires_at`, `sessions` (count). `create` and `reset-password` add
+`temporary_expires_at`, `sessions` (live full sessions). Unset timestamps
+are JSON null, and an empty list returns `users: []`. `create` and `reset-password` add
 `temporary_password`. Every successful answer also carries `issuer`.
 
 ### 12.2 Commands
