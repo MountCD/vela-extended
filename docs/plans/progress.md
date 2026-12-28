@@ -27,7 +27,7 @@ entry below. Sessions of the final review end with `done`.
 | 03.1 Structure, configuration, database | approved | 710b02d–5a76ae3 | [Sol follow-up](#notes-for-later-stages) |
 | 03.2 Accounts and sessions | approved | 92564ce–62e94f9 | [Review](../../reviews/03-2.md) |
 | 03.3 Pages for sign-in and setup | approved | 4d53784–8a84cfc | [Review](../../reviews/03-3.md) |
-| 03.4 OpenID Connect | review | 47e8004–a3712b9 | [Review](../../reviews/03-4.md) |
+| 03.4 OpenID Connect | approved | 47e8004–a3712b9 | [Review](../../reviews/03-4.md) |
 | 03.5 Administration and image | open | | |
 | 03.6 Account pages | open | | |
 | 03 plan review | open | | |
