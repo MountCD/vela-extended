@@ -149,7 +149,7 @@ func serve(ctx context.Context, cfg *config.Config, logger *slog.Logger, now fun
 		return err
 	}
 	publicServer := newServer(handler)
-	adminServer := newServer(adminsock.Handler(accounts))
+	adminServer := newServer(adminsock.Handler(accounts, cfg.Issuer))
 	done := make(chan error, 2)
 	go func() { done <- publicServer.Serve(httpListener) }()
 	go func() { done <- adminServer.Serve(adminListener) }()

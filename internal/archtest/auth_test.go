@@ -17,7 +17,7 @@ func TestAuthBoundaries(t *testing.T) {
 		auth + "account":          {auth + "model", "github.com/oklog/ulid/v2", "golang.org/x/crypto", "golang.org/x/text/unicode/norm"},
 		auth + "provider":         {auth + "model", auth + "account", "github.com/zitadel/oidc/v3", "github.com/go-jose/go-jose/v4", "github.com/oklog/ulid/v2"},
 		auth + "web":              {auth + "account", module + "/internal/index"},
-		auth + "adminsock":        {auth + "account"},
+		auth + "adminsock":        {auth + "account", "golang.org/x/sys/unix"},
 		auth + "adminclient":      {},
 	}
 	format := `{{.ImportPath}} {{join .Imports " "}}|{{join .TestImports " "}} {{join .XTestImports " "}}`

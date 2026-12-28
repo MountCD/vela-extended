@@ -115,9 +115,22 @@ func (s *Service) Create(ctx context.Context, username string) (User, string, er
 	}
 	now := s.now().UTC().Truncate(time.Millisecond)
 	expiry := now.Add(24 * time.Hour)
-	user := User{ID: newID(now), Username: username, TemporaryExpiresAt: &expiry}
+	user := User{ID: newID(now), Username: username, CreatedAt: now, TemporaryExpiresAt: &expiry}
 	if err := s.repo.InsertUser(ctx, user, hash, now); err != nil {
 		return User{}, "", err
 	}
 	return user, password, nil
+}
+
+// ReserveDirectoryLookup shares the authentication IP bucket for client-secret checks.
+func (s *Service) ReserveDirectoryLookup(ip netip.Addr) (func(bool), error) {
+	return s.reservePassword(ip, "")
+}
+
+// ValidateUsername checks the account name syntax.
+func ValidateUsername(name string) error {
+	if !validUsername.MatchString(name) {
+		return ErrInvalidUsername
+	}
+	return nil
 }

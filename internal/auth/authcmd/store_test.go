@@ -30,15 +30,28 @@ func TestAccountLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: adminsock.Handler(accounts), ReadHeaderTimeout: time.Second}
+	srv := &http.Server{Handler: adminsock.Handler(accounts, authOrigin), ReadHeaderTimeout: time.Second}
 	go func() { _ = srv.Serve(l) }()
 	defer func() { _ = srv.Close() }()
+	empty, err := adminclient.Admin(ctx, socket, "list", "")
+	if err != nil || empty.Issuer != authOrigin || empty.Users == nil || len(empty.Users) != 0 {
+		t.Fatal("empty account list did not round-trip", err)
+	}
 	created, err := adminclient.Admin(ctx, socket, "create", "alice")
 	if err != nil || created.User == nil || created.TemporaryPassword == "" {
 		t.Fatal("create failed", err)
 	}
+	for _, tc := range []struct{ operation, name, code string }{
+		{"info", "missing", "unknown_user"}, {"create", "not valid", "invalid_username"}, {"create", "ALICE", "username_taken"},
+	} {
+		_, err := adminclient.Admin(ctx, socket, tc.operation, tc.name)
+		var failure *adminclient.Error
+		if !errors.As(err, &failure) || failure.Code != tc.code {
+			t.Fatalf("%s: expected %s, got %v", tc.operation, tc.code, err)
+		}
+	}
 	info, err := adminclient.Admin(ctx, socket, "info", "ALICE")
-	if err != nil || info.User == nil || info.User.ID != created.User.ID || info.TemporaryPassword != "" {
+	if err != nil || info.User == nil || info.User.ID != created.User.ID || info.TemporaryPassword != "" || info.User.Status != "pending" || info.User.CreatedAt.IsZero() || info.User.Sessions != 0 {
 		t.Fatal("lookup failed", err)
 	}
 	_, token, err := accounts.SignIn(ctx, account.SignInInput{Username: "alice", Password: created.TemporaryPassword, IP: netip.MustParseAddr("192.0.2.1")})

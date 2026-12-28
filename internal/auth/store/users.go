@@ -13,12 +13,13 @@ import (
 	"go.xchunk.org/vela/internal/auth/model"
 )
 
-const userColumns = "id, username, disabled, temporary_expires_at"
+const userColumns = "id, username, disabled, temporary_expires_at, created_at, last_login_at"
 
 func scanUser(row interface{ Scan(...any) error }) (model.User, error) {
 	var user model.User
-	var expiry sql.NullInt64
-	if err := row.Scan(&user.ID, &user.Username, &user.Disabled, &expiry); err != nil {
+	var expiry, login sql.NullInt64
+	var created int64
+	if err := row.Scan(&user.ID, &user.Username, &user.Disabled, &expiry, &created, &login); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return model.User{}, model.ErrUnknownUser
 		}
@@ -27,6 +28,11 @@ func scanUser(row interface{ Scan(...any) error }) (model.User, error) {
 	if expiry.Valid {
 		t := time.UnixMilli(expiry.Int64).UTC()
 		user.TemporaryExpiresAt = &t
+	}
+	user.CreatedAt = time.UnixMilli(created).UTC()
+	if login.Valid {
+		value := time.UnixMilli(login.Int64).UTC()
+		user.LastLoginAt = &value
 	}
 	return user, nil
 }
@@ -71,7 +77,7 @@ func (s *Store) Credentials(ctx context.Context, username string) (model.Credent
 	var credential model.Credentials
 	user := &credential.User
 	var expiry sql.NullInt64
-	err := s.db.QueryRowContext(ctx, "SELECT "+userColumns+",password_hash,generation FROM users WHERE username=?", username).
+	err := s.db.QueryRowContext(ctx, "SELECT id,username,disabled,temporary_expires_at,password_hash,generation FROM users WHERE username=?", username).
 		Scan(&user.ID, &user.Username, &user.Disabled, &expiry, &credential.PasswordHash, &credential.Generation)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return model.Credentials{}, fmt.Errorf("verify account: %w", err)

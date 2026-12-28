@@ -17,7 +17,9 @@ var ErrUnknownUser = errors.New("unknown user")
 
 // User is the public account metadata, excluding credentials.
 type User struct {
-	ID                 string     `json:"id"`
+	ID                 string `json:"id"`
+	CreatedAt          time.Time
+	LastLoginAt        *time.Time
 	Username           string     `json:"username"`
 	Disabled           bool       `json:"disabled"`
 	TemporaryExpiresAt *time.Time `json:"temporary_expires_at,omitempty"`
