@@ -356,7 +356,8 @@ username is taken."
 - The access token is opaque and belongs to the session: it expires with it and
   dies with it. No refresh tokens, no `offline_access`.
 - ID token: RS256, valid 5 minutes, claims `iss sub aud exp iat auth_time nonce
-  amr at_hash azp preferred_username`.
+  amr at_hash azp preferred_username client_id c_hash`. The last two claims
+  come from the pinned provider and are advertised in discovery.
 - `/userinfo` answers `sub` and `preferred_username` for a live token and updates
   `last_seen_at`; anything else fails. This is how `velad` learns about
   revocation, so it must never be cached.

@@ -27,7 +27,7 @@ entry below. Sessions of the final review end with `done`.
 | 03.1 Structure, configuration, database | approved | 710b02d–5a76ae3 | [Sol follow-up](#notes-for-later-stages) |
 | 03.2 Accounts and sessions | approved | 92564ce–62e94f9 | [Review](../../reviews/03-2.md) |
 | 03.3 Pages for sign-in and setup | approved | 4d53784–8a84cfc | [Review](../../reviews/03-3.md) |
-| 03.4 OpenID Connect | blocked | | [ID token claims](#blocked) |
+| 03.4 OpenID Connect | in progress | | |
 | 03.5 Administration and image | open | | |
 | 03.6 Account pages | open | | |
 | 03 plan review | open | | |
@@ -63,13 +63,7 @@ entry below. Sessions of the final review end with `done`.
 
 ## Blocked
 
-- 03.4 ID token claims. [AUTH 7.5 and 8.1](../specs/vela-auth.md#75-code-and-tokens)
-  list the ID token claims and use that list for discovery. Zitadel OIDC v3.56.0
-  sets `client_id` in `pkg/oidc/token.go:195` and adds `c_hash` during the
-  authorization-code exchange in `pkg/op/token.go:259`. Confirm whether to
-  document and advertise both library claims, or require the original field
-  list and revise the token issuance design. Code lookup precedes verifier and
-  client-secret checks in `pkg/op/token_code.go:78–117`, as required.
+None.
 
 ## Notes for later stages
 
