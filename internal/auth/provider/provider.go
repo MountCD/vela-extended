@@ -58,7 +58,7 @@ func New(ctx context.Context, opts Options, repo repository, now func() time.Tim
 	if err != nil {
 		return nil, fmt.Errorf("configure OIDC provider: %w", err)
 	}
-	return &Routes{options: opts, storage: backend, provider: instance.HttpHandler(), discovery: Discovery(opts.Issuer)}, nil
+	return &Routes{options: opts, storage: backend, provider: instance, discovery: Discovery(opts.Issuer)}, nil
 }
 
 // MaintainKeys rotates provider keys when due.
