@@ -69,7 +69,7 @@ CREATE TABLE grants (
     prefix     TEXT    NOT NULL CHECK (prefix = '' OR substr(prefix, -1) = '/'),
     account_id TEXT    NOT NULL REFERENCES accounts (id),
     scope      TEXT    NOT NULL CHECK (scope IN ('ro', 'rw')),
-    granted_by TEXT    NOT NULL DEFAULT '', -- owner's account id; '' for the administrator
+    granted_by TEXT    NOT NULL DEFAULT '', -- account ID of the last grant editor; '' for the administrator
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     PRIMARY KEY (prefix, account_id)
@@ -95,8 +95,8 @@ idempotent and runs in one transaction:
    return it.
 2. Otherwise read `homes_prefix`. If it is unset, claim the configured prefix:
    there must be no object at or below it, no object at the path without the
-   slash, no trash entry or directory policy below it, and no shared space that
-   overlaps. Violation: `ErrConflict` "homes/ is already in use; set
+   slash, no saved directory, trash member or directory policy at or below it,
+   and no shared space that overlaps. Violation: `ErrConflict` "homes/ is already in use; set
    VELA_HOMES_PREFIX to an unused directory". Store it.
 3. Insert the account with a new ULID and its personal space
    `<homes root><id>/`.
@@ -118,17 +118,22 @@ directory take precedence for their recipients under the same rule. If a path
 is reused, existing explicit grants at that path still apply under section 7.4.
 
 Creating a directory requires write access at the parent and target. Creation and
-path conflict checks run in the same transaction. A file and a saved directory
-cannot occupy the same path, and an ancestor of a saved directory cannot be a
-file. A saved directory remains present through navigation, sign-out, restart,
+path conflict checks run in the same transaction. Reject an existing directory,
+including a saved empty one, and preserve its creator and grants. A file and a
+saved directory cannot occupy the same path, and an ancestor of a saved
+directory cannot be a file. Object writes use this same namespace check. A saved directory remains present through navigation, sign-out, restart,
 and removal of its last file. Rename, move, trash and restore carry the saved
 directory with its descendants, including an empty directory. Cross-space move
 and restore still follow the space access rules, including section 7 for grants.
 
-The creator may manage grants on that directory while they still have write
-access there. A creator ID does not confer read or write access. Administrators
-may manage these grants as well. Account ownership of a personal space remains
-independent of the saved directory's creator.
+Use one authorization rule for the Share action, the page and grant mutations.
+Below a personal space root, its owner may manage grants on saved directories
+and implicit directories with live objects. A saved directory's creator may
+manage its grants while they have current write access there. Administrators
+may manage grants on saved directories through section 9.2. The creator ID
+confers no read or write access. Recheck current authority inside the grant
+write transaction. Use the same rule for adding, changing and removing a
+direct grant.
 
 ## 4. Access
 
@@ -372,7 +377,7 @@ Fill `Actions` (MGT section 6) from levels. `parent` is `api.ParentPrefix(path)`
 | `EditVisibility` | `Write` and not personal |
 | `EditDirectory` | `Write`; in a personal space the form shows only title and description, other fields are refused |
 | `Rename`, `Move`, `Trash` | `Write` on the path **and** on `parent` |
-| `Share` | `Owner` and path is not `Home` |
+| `Share` | account can manage grants on the directory under section 3.1 |
 
 Removing or renaming an entry changes its parent directory, as on every file
 system. This single rule protects the root of everything that was shared with
@@ -390,8 +395,8 @@ default for accounts is `private`, independent of `VELA_DEFAULT_VISIBILITY`.
 
 ### 7.2 Rules
 
-For every moved object: `Write` on source and target path, and `Write` on the
-parent of each selected source entry. In addition, for all principals: a move
+For every moved object or saved directory: `Write` on source and target path,
+and `Write` on the parent of each selected source entry. In addition, for all principals: a move
 whose source prefix contains or equals the prefix of a space fails with
 `ErrConflict` "PATH is a shared space; remove the share first" (for personal
 spaces: "PATH is a personal space").
@@ -451,6 +456,24 @@ remaining member, computed from **current** grants. Restore needs the same, plus
 `Write` on every target path. Restoring to another space follows section 5 but
 needs no confirmation, because the target is typed deliberately.
 
+Store saved directories and their trash members in separate metadata tables in
+the plan 04 account migration. Each saved directory has a stable ID, a unique
+prefix and an optional creator account ID. A directory trash member retains
+that ID, the original prefix, the creator, and the group's identity, deletion
+time, actor, base and kind. It has no blob. Leave existing file and symlink
+trash rows readable as before.
+
+List and paginate groups across both member types, including directory-only
+groups. A group count includes both member types. When trashing a subtree, check current write access on every selected
+directory and its parent, and check every affected member, including saved
+empty descendants. Trash and restore mutate all group members in one
+transaction. Restore validates the source and destination paths and the
+destination parent of each saved directory against current permissions,
+rechecks space and namespace rules, and recreates each saved directory with its
+original identity and creator. Any conflict or denied member rolls back the
+whole operation. Purge and retention remove saved-directory trash members
+without touching blob storage.
+
 The refusal of section 7.2 applies to restores as well: an entry that was trashed
 in **somebody else's** personal space can be restored only inside that space,
 with the same message. Otherwise "trash, then restore to my files" would be a
@@ -509,11 +532,9 @@ command fails with "VELA_OIDC_ISSUER does not match the Vela Auth server".
 ### 10.1 Share page
 
 `GET /_vela/share?path=PREFIX`, `POST /_vela/share`, `POST /_vela/share/remove`,
-through the pipeline of MGT section 3. A saved directory can be shared even when
-empty. The creator with current write access can manage its grants as described
-in section 3.1. Other directories require `Owner` on the prefix below `Home` and
-at least one live object. A personal space owner retains this authority for
-directories in their space.
+through the pipeline of MGT section 3. Apply the authorization rule of section
+3.1. A saved directory can be shared even when empty. Return `404` when an account
+is unauthorized to manage the named directory's grants.
 
 ```text
 Share Documents
@@ -530,13 +551,16 @@ charlie         Can edit     Change     Remove
 - The username is resolved through AUTH section 11. Unknown or disabled: field
   error "There is no account with this name." Own name: "This is your own
   account." Provider down: `503` as in AUTH section 17.
-- An existing grant for the account on this prefix is updated.
+- An existing grant for the account on this prefix is updated. Record the
+  account that made the change, or the administrator marker for a command.
+  Inherited grants are managed at the prefix where they are defined.
 - Hint under the form: "They can open everything in this directory, now and
   later, and see its full path."
 - 30 lookups per account and hour, in memory; then `429` "Too many attempts. Try
   again later." This keeps the form from listing all usernames.
-- Notices: `shared` "Shared with NAME.", `unshared` "NAME no longer has access."
-  (the name comes from the account record, not the URL).
+- Notices: `shared` "Shared with NAME.", `unshared` "Removed the direct grant for
+  NAME." Removing a direct grant can restore inherited read or write access.
+  The name comes from the account record.
 - A grant alone does not authorize further sharing. A recipient who creates a
   saved directory can manage grants on that directory under section 3.1.
 
@@ -545,10 +569,15 @@ charlie         Can edit     Change     Remove
 `GET /_vela/shared`, two lists:
 
 1. **Shared with me:** the locations of kind `shared`, sorted by label. Columns:
-   Name, From ("Administrator" or the owner's name), Access ("Can view", "Can
-   edit").
-2. **Shared by me:** every grant inside the viewer's personal space, including
-   directories that are empty now: Directory, Person, Access, link "Change".
+   Name, From (the last grant editor's current account name, or "Administrator"),
+   Access ("Can view", "Can edit").
+2. **Shared by me:** direct grants the viewer can currently manage under section
+   3.1, including creator-managed folders outside their personal space and
+   remaining grants on paths in their own space whose folder is now empty or
+   trashed. Show Directory, Person, Access and a "Change" link where the target
+   can be edited. An account that loses management authority no longer sees
+   those grants here. Its previous edits and their attribution are retained.
+   Administrators use the grant commands of section 9.2.
 
 Empty: "Nothing is shared with you yet."
 

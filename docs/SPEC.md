@@ -48,7 +48,7 @@ Vela consolidates ad-hoc static file hosting behind one API. One service owns fi
 |---|---|
 | **Object (объект)** | Логический файл: путь + метаданные + ссылка на блоб. |
 | **Path (путь)** | Логический путь объекта, например `docs/math/q1/test.pdf`. Без ведущего `/`. Регистрозависимый. |
-| **Directory (директория)** | Неявная: существует, пока под префиксом `dir/` есть хотя бы один объект. Пустых директорий нет. |
+| **Directory (директория)** | Неявная, пока под префиксом `dir/` есть хотя бы один объект, или явно сохранённая по [ACC §3.1](specs/user-access.md#31-saved-directories). Сохранённая директория может быть пустой. |
 | **Blob** | Файл с содержимым на диске, имя — случайный ID, не связано с логическим путём. |
 | **Visibility** | `public` / `unlisted` / `private`. |
 | **API key** | Секрет для доступа к `/api/v1`. Имеет имя, scope и опциональный префикс путей. |
@@ -96,7 +96,7 @@ Vela consolidates ad-hoc static file hosting behind one API. One service owns fi
 Как в файловой системе, путь не может быть одновременно файлом и директорией:
 
 - Нельзя создать `a/b`, если существует объект `a`.
-- Нельзя создать `a`, если существует хоть один объект с префиксом `a/`.
+- Нельзя создать файл `a`, если существует объект с префиксом `a/` или сохранённая директория `a/` либо её потомок.
 - Эти проверки действуют для create, upload, move и restore. Нарушение → `409 conflict` с кодом `path_conflict`.
 
 ### 4.3 URL-кодирование
@@ -482,6 +482,13 @@ Query: `prefix` (директория, с завершающим `/` или пу
 }
 ```
 - Нерекурсивный режим возвращает непосредственных потомков: объекты и «директории» (common prefixes). Рекурсивный — только объекты, `dirs` пуст.
+- После реализации ACC §3.1 нерекурсивный список без фильтров по объектам также
+  включает сохранённые директории и ведущие к ним префиксы в `dirs`, с обычными
+  проверками ключа. Совпадающие префиксы объединяются до пагинации. При фильтре
+  по свойствам объекта директория включается только при наличии подходящего
+  объекта. Рекурсивный список, `stat` и формат объектов сохраняют файловую
+  семантику. CLI показывает такие префиксы как обычные директории в
+  нерекурсивном списке, включая пустые.
 - Сортировка по `path` (байтовая). Пагинация курсором (последний path), стабильна.
 - Ключ с префиксом видит только свой префикс; запрос за его пределами → 403.
 - `tag` повторяется; каждое значение — группа тегов через запятую, которые объект должен иметь все (И), а группы объединяются через ИЛИ: `?tag=math,draft&tag=q1` — «(math и draft) или q1». Теги нормализуются как в §10.2, не больше 32 групп; пустая группа или недопустимый тег → 400 `invalid_request`. Симлинки сравниваются по своим тегам. В нерекурсивном режиме `dirs` содержит только директории с подходящими объектами. Фильтр только сужает выборку и не меняет проверки префикса.
@@ -1157,6 +1164,7 @@ Astra читает `AGENTS.md` и `docs/SPEC.md`, проводит ревью н
 | 2026-10-28 | §12.4.1 | `ln --by-tag --sync` links only files without a symlink in DEST (matched by target ID, so moved files are not linked twice); `--prune` trashes symlinks in DEST to files in scope that are no longer selected or are in the trash; a new symlink may take a pruned one's place with a warning, `--strict` makes that a conflict. Symlinks to trashed files are pruned only with `--prune-trashed`; a symlink to a file outside scope is pruned only while the file still matches the tags. | Keeping a tag view current needs an idempotent rerun that still reports real conflicts, which `--skip` hides. Pruning stops at gone targets and at anything outside scope, because a link that looks broken to one key may work for another, and manual links must survive. |
 | 2026-10-28 | §12.4.1 | `ln --sync --copy-meta[=fields]` re-copies a file's metadata to its existing symlinks where it differs, by retargeting them in place to the same file with explicit fields. `--copy-meta` takes an optional value (`all` by default). | Metadata is a snapshot (P2); refreshing it in place keeps IDs, URLs and signed links. Explicit fields instead of `copy_meta: true` allow a subset and leave untouched fields as they are. |
 | 2026-10-31 | SPEC-symlinks §3.2, §4.2, §8 | Recursive `POST /api/v1/symlinks` accepts `path` inside `source` and leaves it out of the walk (only `path == source` is refused); new optional `skip_symlinks` and `skip_conflicts`, response field `skipped_conflicts`, announced by `features.symlink_tree_skip`. `vela ln -r` takes `--skip`, `--skip-explicitly` and `--skip-symlinks`. | Linking a directory into its own subdirectory must be rerunnable without nesting; skipping was only available with tag selections. Accepting previously refused input and new optional fields are additive to API v1. |
+| 2026-12-29 | §2, §4.2, §10.4, §12, ACC §3.1 и §8 | Явно созданные директории сохраняются в метаданных и могут быть пустыми. Нерекурсивный листинг включает их в существующее поле `dirs`. | Папка должна оставаться доступной после закрытия и удаления последнего файла. |
 | 2026-10-31 | SPEC-symlinks §8 | `vela ln -r --sync` reuses the tag-selection sync with every file under SOURCE selected, with `--prune`, `--prune-trashed`, `--strict`, `--copy-meta` and `-y`. `--prune` never removes symlinks to files outside SOURCE. | Keeping a linked tree current needs the same idempotent rerun as a tag view. Without tags a file moved out of SOURCE cannot be told from one linked by hand, so such symlinks are kept rather than risk deleting manual links. |
 | 2026-12-02 | §12.3 | New `vela edit <remote> [-y]`: edits an existing file in `$EDITOR` and uploads it with `If-Match` on the revision read, keeping the ID, links, metadata and content type. Deliberately limited to UTF-8 text without NUL bytes up to `VELA_MAX_CREATE` (the `vela new` limit); symlinks, larger and binary files are refused before the editor opens. The upload is confirmed unless `-y`; a revision conflict exits 4, and an edit that is not uploaded is kept locally with its path printed. CLI only, no API change. | Editing small notes and configs in place replaces a get/edit/`put --force` round trip that silently overwrites concurrent changes. Larger and binary files are out of scope on purpose: editors may re-encode bytes, and holding the file in memory stays bounded. |
 | 2026-12-08 | §10.3, §10.4; SPEC-edits | New `PATCH /api/v1/content/{path}`: exact `old_text → new_text` replacements applied on the server in order, all or none, with an optional `If-Match`; without it a racing write makes the edit retry on the new content up to three times. Limited to UTF-8 text without NUL up to `VELA_MAX_CREATE`; ID, links, metadata and content type are kept. New 422 codes `not_text`, `edit_not_found`, `edit_ambiguous`, response with per-edit line ranges, `features.text_edits`, `client.EditText`. | Agents and scripts edit notes and configs without resending whole files or overwriting concurrent changes; the logic lives in the server so every client gets the same semantics. Additive to API v1. |
