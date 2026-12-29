@@ -29,7 +29,7 @@ entry below. Sessions of the final review end with `done`.
 | 03.3 Pages for sign-in and setup | approved | 4d53784–8a84cfc | [Review](../../reviews/03-3.md) |
 | 03.4 OpenID Connect | approved | 47e8004–a3712b9 | [Review](../../reviews/03-4.md) |
 | 03.5 Administration and image | blocked | a6ceb99–e8a9826 | [Docker verification](#blocked) |
-| 03.6 Account pages | in progress | c25106f–c6937bb | Host verification passed, review pending |
+| 03.6 Account pages | review | c25106f–c6937bb, 909faf6, e78feb4 | [Host verification and review follow-up](#notes-for-later-stages) |
 | 03 plan review | open | | |
 | 04.1 Access rules and database | open | | |
 | 04.2 Principal | open | | |
@@ -75,14 +75,24 @@ entry below. Sessions of the final review end with `done`.
 
 Newest first: `stage — note`.
 
+- 04–05 specification. The owner approved the saved-directory contract in
+  `15faa0b` through `5a1a4d6` after the final Astra Low follow-up found no
+  remaining issues. Implement persistence and navigation in plan 04, then
+  grant editing in plan 05. This approval covers the specification.
+
+- 03.5–03.6 review follow-up. The joint review found no P0 or P1 issues.
+  CLI, admin socket error responses, canonical directory responses and
+  independent rate limits gained coverage in `909faf6`. Sol Medium found
+  no P0–P2 issues in that follow-up. Its two optional test improvements
+  landed in `e78feb4`, with focused race tests, lint and neutrality passing.
+
 - 03.6 implementation. The owner authorized implementing 03.6 while the
   03.5 production-image verification is blocked. Account pages support
   credential changes, session listing and revocation, and sign-out without
   scripts. Browser revocation revalidates the caller and target in the write
   transaction. Host builds, the full Go race suite, both Chromium account
   scenarios and the OIDC flow against a local Vela Auth process passed. The
-  joint review of 03.5 and 03.6 and production-image verification remain
-  pending.
+  production-image verification remains pending.
 
 - 03.5 implementation. The admin socket has guarded stale-file recovery,
   structured responses, issuer metadata, and live full-session counts.
