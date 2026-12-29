@@ -3,6 +3,7 @@ package authcmd
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -480,8 +481,8 @@ func TestDirectoryLookup(t *testing.T) {
 	}
 	h.directory = protocol.AuthorizeDirectoryClient
 	h.attach(t)
-	prepareAccount(t, h.service, "pending")
-	activateAccount(t, h.service, "active")
+	pending, _ := prepareAccount(t, h.service, "pending")
+	active, _, _ := activateAccount(t, h.service, "active")
 	prepareAccount(t, h.service, "disabled")
 	if _, err = h.service.SetDisabled(t.Context(), "disabled", true); err != nil {
 		t.Fatal(err)
@@ -489,12 +490,23 @@ func TestDirectoryLookup(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		status int
-	}{{"pending", 200}, {"ACTIVE", 200}, {"disabled", 404}, {"missing", 404}} {
+		want   account.User
+	}{
+		{"pending", 200, pending}, {"ACTIVE", 200, active},
+		{"disabled", 404, account.User{}}, {"missing", 404, account.User{}},
+	} {
 		request := h.request(http.MethodPost, "/directory/lookup", url.Values{"username": {tc.name}})
 		request.SetBasicAuth("vela", "fixture client secret")
 		result := h.send(request)
 		if result.Code != tc.status {
 			t.Fatalf("lookup %s: %d", tc.name, result.Code)
+		}
+		if tc.status == http.StatusOK {
+			var got map[string]string
+			err := json.Unmarshal(result.Body.Bytes(), &got)
+			if err != nil || got["sub"] != tc.want.ID || got["preferred_username"] != tc.want.Username {
+				t.Fatalf("lookup %s: body %q, decode error %v; want subject %q and username %q", tc.name, result.Body.String(), err, tc.want.ID, tc.want.Username)
+			}
 		}
 	}
 	if res := h.send(h.request(http.MethodGet, "/directory/lookup", nil)); res.Code != 405 {
@@ -511,5 +523,17 @@ func TestDirectoryLookup(t *testing.T) {
 		if res.Code != want || i == 10 && res.Header().Get("Retry-After") == "" {
 			t.Fatalf("invalid credentials attempt %d: %d", i, res.Code)
 		}
+	}
+	page := h.send(h.request(http.MethodGet, "/login", nil))
+	flow := page.Result().Cookies()[0]
+	login := url.Values{"username": {"active"}, "password": {strings.Repeat("x", 1025)}, "csrf": {readCSRF(t, page)}}
+	sameIP := h.send(h.request(http.MethodPost, "/login", login, flow))
+	if sameIP.Code != http.StatusTooManyRequests || sameIP.Header().Get("Retry-After") == "" {
+		t.Fatalf("login from throttled IP: HTTP %d, headers %v", sameIP.Code, sameIP.Header())
+	}
+	otherIP := h.request(http.MethodPost, "/login", login, flow)
+	otherIP.RemoteAddr = "192.0.2.21:1234"
+	if res := h.send(otherIP); res.Code != http.StatusUnauthorized {
+		t.Fatalf("login from another IP: HTTP %d", res.Code)
 	}
 }

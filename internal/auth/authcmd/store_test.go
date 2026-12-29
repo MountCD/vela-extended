@@ -1,10 +1,15 @@
 package authcmd
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
+	"path"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,6 +76,37 @@ func TestAccountLifecycle(t *testing.T) {
 	now = now.Add(24 * time.Hour)
 	if _, _, err = accounts.SignIn(ctx, account.SignInInput{Username: "alice", Password: reset.TemporaryPassword, IP: netip.MustParseAddr("192.0.2.1")}); !errors.Is(err, model.ErrInvalidCredentials) {
 		t.Fatal("expired password accepted")
+	}
+}
+
+type failingAdminInfo struct {
+	account.Repository
+}
+
+func (failingAdminInfo) Info(context.Context, string) (model.User, error) {
+	return model.User{}, errors.New("fixture repository failure")
+}
+
+func TestAdminSocketErrorResponses(t *testing.T) {
+	handler := adminsock.Handler(account.New(failingAdminInfo{}, time.Now), authOrigin)
+	for _, tc := range []struct {
+		code, body string
+		status     int
+	}{
+		{"invalid_request", `{"username":`, http.StatusBadRequest},
+		{"internal", `{"username":"alice"}`, http.StatusInternalServerError},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, path.Join("/users", "info"), strings.NewReader(tc.body))
+			req.Host = "localhost"
+			req.Header.Set("Content-Type", "application/json")
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, req)
+			want := fmt.Sprintf("{\"error\":%q}\n", tc.code)
+			if res.Code != tc.status || res.Body.String() != want || res.Header().Get("Content-Type") != "application/json" {
+				t.Fatalf("HTTP %d, headers %v, body %q; want HTTP %d and %q", res.Code, res.Header(), res.Body.String(), tc.status, want)
+			}
+		})
 	}
 }
 
