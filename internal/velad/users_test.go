@@ -57,6 +57,12 @@ func TestUserCommandOutput(t *testing.T) {
 			server := &http.Server{
 				ReadHeaderTimeout: time.Second,
 				Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					if r.Host != "localhost" || r.Header.Get("Content-Type") != "application/json" {
+						t.Errorf("unexpected admin request host %q or content type %q", r.Host, r.Header.Get("Content-Type"))
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
 					var input struct {
 						Username string `json:"username"`
 					}

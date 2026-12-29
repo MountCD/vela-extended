@@ -129,35 +129,49 @@ func TestAccountPagesSessionOwnership(t *testing.T) {
 }
 
 func TestAccountPasswordReentryThrottle(t *testing.T) {
-	h := newAuthWeb(t, false)
-	_, _, alice := activateAccount(t, h.service, "alice")
-	_, _, bob := activateAccount(t, h.service, "bob")
-	const ipA, ipB = "192.0.2.20:1234", "192.0.2.21:1234"
-	reenter := func(token, remote string) *httptest.ResponseRecorder {
-		session := &http.Cookie{Name: "__Host-vela_auth", Value: token}
-		page := h.send(h.request(http.MethodGet, "/account/username", nil, session))
-		flow := page.Result().Cookies()[0]
-		form := url.Values{"csrf": {readCSRF(t, page)}, "username": {"new-name"}, "current-password": {strings.Repeat("x", 1025)}}
-		req := h.request(http.MethodPost, "/account/username", form, session, flow)
-		req.RemoteAddr = remote
-		return h.send(req)
-	}
-	for range 10 {
-		assertAccountResponse(t, reenter(alice, ipA), http.StatusUnauthorized, "The current password is incorrect.")
-	}
-	for _, tc := range []struct{ name, token, remote string }{
-		{"username limit from another IP", alice, ipB},
-		{"IP limit for another account", bob, ipA},
+	for _, tc := range []struct {
+		name, path string
+		form       url.Values
+	}{
+		{"username", "/account/username", url.Values{"username": {"new-name"}}},
+		{"password", "/account/password", url.Values{"password": {"example replacement password"}, "confirm": {"example replacement password"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			denied := reenter(tc.token, tc.remote)
-			assertAccountResponse(t, denied, http.StatusTooManyRequests, "Too many failed attempts.")
-			if denied.Header().Get("Retry-After") == "" {
-				t.Fatal("missing retry time")
+			h := newAuthWeb(t, false)
+			_, _, alice := activateAccount(t, h.service, "alice")
+			_, _, bob := activateAccount(t, h.service, "bob")
+			const ipA, ipB = "192.0.2.20:1234", "192.0.2.21:1234"
+			reenter := func(token, remote, password string) *httptest.ResponseRecorder {
+				session := &http.Cookie{Name: "__Host-vela_auth", Value: token}
+				page := h.send(h.request(http.MethodGet, tc.path, nil, session))
+				flow := page.Result().Cookies()[0]
+				tc.form.Set("csrf", readCSRF(t, page))
+				tc.form.Set("current-password", password)
+				req := h.request(http.MethodPost, tc.path, tc.form, session, flow)
+				req.RemoteAddr = remote
+				return h.send(req)
 			}
+			const wrongPassword = "wrong password example"
+			assertAccountResponse(t, reenter(alice, ipA, wrongPassword), http.StatusUnauthorized, "The current password is incorrect.")
+			oversize := strings.Repeat("x", 1025)
+			for range 9 {
+				assertAccountResponse(t, reenter(alice, ipA, oversize), http.StatusUnauthorized, "The current password is incorrect.")
+			}
+			for _, tc := range []struct{ name, token, remote string }{
+				{"username limit from another IP", alice, ipB},
+				{"IP limit for another account", bob, ipA},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					denied := reenter(tc.token, tc.remote, wrongPassword)
+					assertAccountResponse(t, denied, http.StatusTooManyRequests, "Too many failed attempts.")
+					if denied.Header().Get("Retry-After") == "" {
+						t.Fatal("missing retry time")
+					}
+				})
+			}
+			assertAccountResponse(t, reenter(bob, ipB, wrongPassword), http.StatusUnauthorized, "The current password is incorrect.")
 		})
 	}
-	assertAccountResponse(t, reenter(bob, ipB), http.StatusUnauthorized, "The current password is incorrect.")
 }
 
 func assertAccountResponse(t *testing.T, res *httptest.ResponseRecorder, status int, text string) {
