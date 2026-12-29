@@ -20,6 +20,7 @@ of the contract.
 | Personal space | `homes/<account id>/`, owned by exactly one account |
 | Shared space | a directory the administrator declared as shared, for example `projects/` |
 | Grant | `ro` or `rw` for one account on one directory and everything below it |
+| Saved directory | explicitly created directory that exists even without objects and records its creator when created by an account |
 | Root grant | a grant on the empty prefix: the whole store **except** personal spaces |
 | Location | what the interface calls a place: "My files", a shared directory, "All files" |
 
@@ -106,6 +107,28 @@ servers is therefore repaired by the next call; no cleanup is needed.
 
 Once claimed, a different `VELA_HOMES_PREFIX` stops `velad serve` with "the homes
 directory is already homes/; it cannot be changed".
+
+### 3.1 Saved directories
+
+An explicit creation persists the directory and its optional creator account ID
+in the metadata database. It creates no grants. The new directory and its
+descendants inherit the effective access of the parent through section 4.2.
+Inheritance stays live when the parent's grants change. Explicit grants on the
+directory take precedence for their recipients under the same rule. If a path
+is reused, existing explicit grants at that path still apply under section 7.4.
+
+Creating a directory requires write access at the parent and target. Creation and
+path conflict checks run in the same transaction. A file and a saved directory
+cannot occupy the same path, and an ancestor of a saved directory cannot be a
+file. A saved directory remains present through navigation, sign-out, restart,
+and removal of its last file. Rename, move, trash and restore carry the saved
+directory with its descendants, including an empty directory. Cross-space move
+and restore still follow the space access rules, including section 7 for grants.
+
+The creator may manage grants on that directory while they still have write
+access there. A creator ID does not confer read or write access. Administrators
+may manage these grants as well. Account ownership of a personal space remains
+independent of the saved directory's creator.
 
 ## 4. Access
 
@@ -311,8 +334,10 @@ in any way.
 - **`Level(prefix) = None`:** exactly the anonymous page, status codes included.
   There are no "entrances" as for key sessions; navigation leads through
   locations.
-- An empty directory renders as an empty page if it is the root of a location;
-  any other empty directory is `404`, or a virtual directory (MGT section 4.1).
+- A saved directory renders and appears in its parent even when empty, subject
+  to the same access checks as a populated directory. A location root can also
+  render empty. Any other absent directory is `404`, or a virtual directory
+  (MGT section 4.1).
 - Files: served when `Level(path) >= Read` and a symlink's target may be followed;
   otherwise the anonymous rules decide.
 - Directory rows of a location carry the flag `shared` (icon, tooltip "Shared with
@@ -472,8 +497,8 @@ command fails with "VELA_OIDC_ISSUER does not match the Vela Auth server".
   homes root in either direction, and no file exists at the path itself or at one
   of its parents. Existing files are adopted unchanged: "Shared space projects/
   created. It contains 12 existing files; their visibility is unchanged."
-- `grant`: the prefix must be `/`, a shared space, or a directory inside one. In a
-  personal space: "only the owner can share a personal directory".
+- `grant`: the prefix must be `/`, a shared space, a directory inside one, or a
+  saved directory. For other personal directories use section 10.1.
 - All commands take effect with the next request; the running server reads grants
   from the database every time.
 - There is no command to delete an account. `velad user disable` stops all access
@@ -484,8 +509,11 @@ command fails with "VELA_OIDC_ISSUER does not match the Vela Auth server".
 ### 10.1 Share page
 
 `GET /_vela/share?path=PREFIX`, `POST /_vela/share`, `POST /_vela/share/remove`,
-through the pipeline of MGT section 3. Needs `Owner` on the prefix, which must lie
-below `Home` and contain at least one live object.
+through the pipeline of MGT section 3. A saved directory can be shared even when
+empty. The creator with current write access can manage its grants as described
+in section 3.1. Other directories require `Owner` on the prefix below `Home` and
+at least one live object. A personal space owner retains this authority for
+directories in their space.
 
 ```text
 Share Documents
@@ -509,7 +537,8 @@ charlie         Can edit     Change     Remove
   again later." This keeps the form from listing all usernames.
 - Notices: `shared` "Shared with NAME.", `unshared` "NAME no longer has access."
   (the name comes from the account record, not the URL).
-- Recipients cannot share further: they are not owners.
+- A grant alone does not authorize further sharing. A recipient who creates a
+  saved directory can manage grants on that directory under section 3.1.
 
 ### 10.2 Shared page
 

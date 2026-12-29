@@ -313,6 +313,17 @@ homes root itself 404; expired objects.
 
 ### Task 4.5.3: Management for accounts
 
+- [ ] Persist folders created by the directory form and record the creator
+  account ID in the same transaction (ACC 3.1). Render saved empty folders in
+  parent listings and at their normal URLs when the viewer has access. Carry
+  saved folders through rename, move, trash and restore. Plan 05 adds grant
+  editing for creators and administrators.
+
+**Saved directory checks:** list and open an empty folder after sign-out and
+sign-in and after a restart; remove the last file; rename, move, trash and undo
+an empty folder; reject concurrent file and directory creation at the same path;
+verify that a different account cannot discover a private folder by URL.
+
 - [ ] All routes of plan 01 with an account principal. Where a method compares
   against a key's prefix, use the level. Trash lists groups of the own space.
   Moves between spaces stay refused with "not found" until plan 05: an account has

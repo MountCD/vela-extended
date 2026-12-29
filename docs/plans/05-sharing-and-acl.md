@@ -242,11 +242,17 @@ scope)`, `RemoveGrant(ctx, p, prefix, accountID)`, `ListShared(ctx, p)`.
   of the others, and the flag.
 - [ ] Lookup through `oidcclient.Lookup`, then `EnsureAccount`, then `SetGrant` with the
   account ID. The limiter of ACC 10.1.
+- [ ] Apply ACC 3.1 to saved directories, including empty ones. Use the grant
+  resolver for live inheritance. Recheck the creator's write access in the
+  grant transaction and allow administration through the existing grant commands.
 - [ ] "Shared by me" on the shared page.
 
 **Tests:** share, change, remove; every message; the home itself, a virtual
-directory, a file, a foreign directory, a shared space → not possible; a recipient
-sees no share action and gets 404 on the route; name of an account that was
+directory, a file and an unauthorized foreign directory → not possible; a
+recipient who did not create the folder sees no share action and gets 404 on
+the route. Test creator and admin editing on an empty directory, a child
+override, live parent grant changes, and creator access revoked before saving.
+Also test the name of an account that was
 renamed, and of another that took the old name (the new holder gets access, the
 old one does not); 31 lookups; provider down; escaping of names.
 
