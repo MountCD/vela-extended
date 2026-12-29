@@ -63,13 +63,13 @@ entry below. Sessions of the final review end with `done`.
 
 ## Blocked
 
-- 03.5 image verification. Unmodified `make test-oidc` still fails TLS
-  verification at the Go proxy. A temporary BuildKit secret mount supplied
-  the host CA bundle to both build stages and kept TLS verification enabled.
-  Module download and the velad image build succeeded. The vela-auth build
-  then ran out of disk space in the rootless Docker VFS store. The OIDC
-  scenario previously passed with temporary runtime images made from locally
-  built static binaries. Full production-image verification remains pending.
+- 03.5 image verification. Previous retries encountered TLS verification at
+  the Go proxy and then insufficient disk space in the rootless Docker VFS
+  store. The latest unmodified `make test-oidc` completed dependency download.
+  After clearing the host Go build cache, it progressed through `COPY` but
+  exhausted disk space while compiling `modernc.org/sqlite` in the velad build
+  stage. The OIDC scenario previously passed with temporary runtime images from
+  locally built static binaries. Full production-image verification is pending.
 
 ## Notes for later stages
 
