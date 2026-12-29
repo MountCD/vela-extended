@@ -253,7 +253,9 @@ scope)`, `RemoveGrant(ctx, p, prefix, accountID)`, `ListShared(ctx, p)`.
   grant transaction and allow administration through the existing grant commands.
 - [ ] Show last-editor attribution and currently manageable grants in the shared
   page, including creator-managed grants outside the creator's own space
-  (ACC 10.2). Keep existing attribution when a creator loses access.
+  (ACC 10.2). Keep existing attribution when a creator loses access. Offer
+  removal of an exact direct grant on an absent directory only to the current
+  owner of the containing personal space, under ACC 3.1 and 10.1.
 
 **Tests:** share, change, remove; every message; the home itself, a virtual
 directory, a file and an unauthorized foreign directory → not possible; a
@@ -263,7 +265,11 @@ override, live parent grant changes, and creator access revoked before saving.
 Verify the menu and mutation rules for personal-space owners, non-owner
 creators, other writers and administrators. After removing a direct grant,
 verify both inherited read and inherited write and the notice shown to the
-editor. Check grant attribution and visibility after creator revocation and
+editor. Trash a previously shared directory, remove its direct grant as the
+personal-space owner, restore the directory and verify that the removed grant
+does not reappear. Verify that another writer cannot remove that grant and the
+owner cannot add or update grants while the directory is absent. Check grant
+attribution and visibility after creator revocation and
 account rename. Also test a different account taking the previous name,
 31 lookups, provider downtime and escaping names.
 

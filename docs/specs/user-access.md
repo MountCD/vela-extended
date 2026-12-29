@@ -121,8 +121,9 @@ Creating a directory requires write access at the parent and target. Creation an
 path conflict checks run in the same transaction. Reject an existing directory,
 including a saved empty one, and preserve its creator and grants. A file and a
 saved directory cannot occupy the same path, and an ancestor of a saved
-directory cannot be a file. Object writes use this same namespace check. A saved directory remains present through navigation, sign-out, restart,
-and removal of its last file. Rename, move, trash and restore carry the saved
+directory cannot be a file. Object writes use this same namespace check. A
+saved directory remains present through navigation, sign-out, restart, and
+removal of its last file. Rename, move, trash and restore carry the saved
 directory with its descendants, including an empty directory. Cross-space move
 and restore still follow the space access rules, including section 7 for grants.
 
@@ -133,7 +134,11 @@ manage its grants while they have current write access there. Administrators
 may manage grants on saved directories through section 9.2. The creator ID
 confers no read or write access. Recheck current authority inside the grant
 write transaction. Use the same rule for adding, changing and removing a
-direct grant.
+direct grant on a live directory. If a directory disappears or is trashed, the
+current personal-space owner may still remove a direct grant at its original
+prefix below their home. This removal-only action requires the exact existing
+grant. It neither creates a directory nor changes inherited grants or grants
+on other prefixes.
 
 ## 4. Access
 
@@ -273,6 +278,7 @@ and grants from the transaction for accounts.
 | `IndexFor`, `ResolvePublicFor` | yes | section 6 |
 | `Stat`, `ShowDir` | yes | `Read` |
 | `Upload` | yes | `Write` on the path |
+| `CreateSavedDirectory` | yes | current `Write` on parent and target, and namespace checks in the same transaction (section 3.1) |
 | `PatchObject`, `PatchBatch`, `PatchDir` | yes | `Write` on every object; `PatchDir` also on the prefix |
 | `CountSelection` | yes | `Read` |
 | `MoveBatch` | yes | section 7 |
@@ -464,15 +470,19 @@ time, actor, base and kind. It has no blob. Leave existing file and symlink
 trash rows readable as before.
 
 List and paginate groups across both member types, including directory-only
-groups. A group count includes both member types. When trashing a subtree, check current write access on every selected
-directory and its parent, and check every affected member, including saved
+groups. A group count includes both member types. When trashing a subtree,
+check current write access on every selected directory and its parent, and
+check every affected member, including saved
 empty descendants. Trash and restore mutate all group members in one
-transaction. Restore validates the source and destination paths and the
+transaction. Group operations include only remaining members when a file or
+symlink was individually restored or purged through the API. Restore validates
+the source and destination paths and the
 destination parent of each saved directory against current permissions,
 rechecks space and namespace rules, and recreates each saved directory with its
 original identity and creator. Any conflict or denied member rolls back the
 whole operation. Purge and retention remove saved-directory trash members
-without touching blob storage.
+without touching blob storage. The object-based REST trash contract and the
+outcome of recursive REST operations are defined in SPEC section 10.4.
 
 The refusal of section 7.2 applies to restores as well: an entry that was trashed
 in **somebody else's** personal space can be restored only inside that space,
@@ -534,7 +544,11 @@ command fails with "VELA_OIDC_ISSUER does not match the Vela Auth server".
 `GET /_vela/share?path=PREFIX`, `POST /_vela/share`, `POST /_vela/share/remove`,
 through the pipeline of MGT section 3. Apply the authorization rule of section
 3.1. A saved directory can be shared even when empty. Return `404` when an account
-is unauthorized to manage the named directory's grants.
+is unauthorized to manage the named directory's grants. The remove route also
+accepts the personal-space owner's removal-only action for an absent
+directory, after rechecking ownership and the exact direct grant in the
+transaction. Opening or editing sharing settings on that absent directory
+still returns `404`.
 
 ```text
 Share Documents
@@ -574,8 +588,9 @@ charlie         Can edit     Change     Remove
 2. **Shared by me:** direct grants the viewer can currently manage under section
    3.1, including creator-managed folders outside their personal space and
    remaining grants on paths in their own space whose folder is now empty or
-   trashed. Show Directory, Person, Access and a "Change" link where the target
-   can be edited. An account that loses management authority no longer sees
+   trashed. Show Directory, Person and Access. Show "Change" where the target
+   can be edited and a "Remove" action for the owner on an absent directory.
+   An account that loses management authority no longer sees
    those grants here. Its previous edits and their attribution are retained.
    Administrators use the grant commands of section 9.2.
 

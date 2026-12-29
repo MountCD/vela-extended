@@ -119,7 +119,7 @@ means a directory with everything below it.
 | Route | GET fields | POST fields | Success |
 | --- | --- | --- | --- |
 | `directory` | `path` | none (`405`) | page, or `303` to the plain URL |
-| `directory/new` | `directory` | `directory`, `name` | `303` to `directory?path=…` |
+| `directory/new` | `directory` | `directory`, `name` | `303` to the saved directory URL, or to `directory?path=…` before saved directories are available |
 | `directory/edit` | `path` | `path`, `revision`, policy fields | `303` to the parent, `saved` |
 | `upload` | `directory` | multipart, section 4.3 | `303` to the directory, `uploaded` |
 | `rename` | `path` | `path`, `id`, `revision`, `name` | `303` to the directory, `renamed` |

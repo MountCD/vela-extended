@@ -318,14 +318,19 @@ homes root itself 404; expired objects.
 
 ### Task 4.5.3: Management for accounts
 
-- [ ] Persist folders created by the directory form and record the creator
-  account ID in the same transaction (ACC 3.1). Render saved empty folders in
+- [ ] Add `CreateSavedDirectory` to the account service allowlist with current
+  write checks at the parent and target. Persist folders created by the
+  directory form and record the creator account ID in the same transaction
+  (ACC 3.1). Render saved empty folders in
   parent listings and at their normal URLs when the viewer has access. Carry
   saved folders through rename, move, trash and restore. Include empty-only
   groups in listing, pagination and retention. Apply write and namespace checks
   within the same transaction for file and directory mutations. Expose saved
   prefixes through the existing unfiltered, nonrecursive REST and CLI listing
-  contract in SPEC. Plan 05 adds grant editing for creators and administrators.
+  contract in SPEC. Implement the additive recursive move, delete and purge
+  response fields in SPEC 10.4 and the CLI handling in SPEC 12. Keep individual
+  file trash entries and group operations interoperable (ACC 8). Plan 05 adds
+  grant editing for creators and administrators.
 
 **Saved directory checks:** list and open an empty folder after sign-out and
 sign-in and after a restart; remove the last file; rename, move, trash and undo
@@ -335,7 +340,10 @@ the same path; verify that a different account cannot discover a private folder
 by URL. Cover directory-only and mixed trash, a destination conflict with full
 rollback, and directory-only retention without blob operations. Test listing
 deduplication, cursor boundaries, object filters, recursive listing and prefix
-scope.
+scope. Exercise empty-only and mixed recursive REST and CLI operations, unchanged
+object counts and trash IDs, group restore after individual file restoration,
+and denial when an account can write the target but lacks write access at its
+parent.
 
 - [ ] All routes of plan 01 with an account principal. Where a method compares
   against a key's prefix, use the level. Trash lists groups of the own space.
