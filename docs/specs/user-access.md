@@ -345,9 +345,14 @@ in any way.
 - **`Level(prefix) = None`:** exactly the anonymous page, status codes included.
   There are no "entrances" as for key sessions; navigation leads through
   locations.
-- A saved directory renders and appears in its parent even when empty, subject
-  to the same access checks as a populated directory. A location root can also
-  render empty. Any other absent directory is `404`, or a virtual directory
+- A readable saved directory renders and appears in its readable parent even
+  when empty. A readable implicit directory also renders and appears in its
+  readable parent when a chain of readable directories leads to a saved
+  directory below it, even if that chain contains no live objects. Resolve
+  access at each prefix using the existing account or key rules. A saved
+  descendant alone grants no access to its ancestors and does not add entries
+  to the anonymous index. Location roots can still render empty. An absent
+  directory returns `404` or opens as a writable virtual directory
   (MGT section 4.1).
 - Files: served when `Level(path) >= Read` and a symlink's target may be followed;
   otherwise the anonymous rules decide.

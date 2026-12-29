@@ -140,8 +140,9 @@ entry through `path`. `bulk` with one selected entry renders the single form.
 The page `directory?path=P` opens a writable directory that has no saved
 directory record or visible content. Saved directories follow ACC section 3.1.
 
-- If `P` is a saved directory the viewer can open or has content the viewer can
-  see, answer `303` to `/P`, keeping only the
+- If the normal URL for `P` is available to the viewer, including an implicit
+  ancestor of a readable saved directory under ACC section 6, answer `303` to
+  `/P`, keeping only the
   query parameters `select`, `all`, `result`, `n` and `undo`.
 - Otherwise render the ordinary index page for `P` with no entries, the empty
   text "This directory is empty. It is kept once it holds a file.", and the

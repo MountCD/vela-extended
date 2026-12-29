@@ -332,7 +332,11 @@ homes root itself 404; expired objects.
   file trash entries and group operations interoperable (ACC 8). Plan 05 adds
   grant editing for creators and administrators.
 
-**Saved directory checks:** list and open an empty folder after sign-out and
+**Saved directory checks:** after removing the last file under an implicit
+parent `a/`, a read-only viewer with access to both directories can navigate
+from the root of the location through `a/` to the saved empty `a/b/`. Check
+that a viewer without access to the saved child sees no row or breadcrumb
+created by that child. List and open an empty folder after sign-out and
 sign-in and after a restart; remove the last file; rename, move, trash and undo
 an empty folder; reject repeat and concurrent duplicate directory creation
 without changing its creator; reject concurrent file and directory creation at
