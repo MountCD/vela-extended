@@ -24,13 +24,13 @@ entry below. Sessions of the final review end with `done`.
 | 02.3 Dropping files and folders | approved | 6a07ca6–6a60b73, 8a9257d | [Review](../../reviews/02-3.md) |
 | 02.4 Dragging entries | approved | 39efba6–f6f95e9, 966b866 | [Review](../../reviews/02-4.md) |
 | 02 plan review | approved | 0367638–14527fd | [Review](../../reviews/02-plan.md) |
-| 03.1 Structure, configuration, database | open | | |
-| 03.2 Accounts and sessions | open | | |
-| 03.3 Pages for sign-in and setup | open | | |
-| 03.4 OpenID Connect | open | | |
-| 03.5 Administration and image | open | | |
-| 03.6 Account pages | open | | |
-| 03 plan review | open | | |
+| 03.1 Structure, configuration, database | approved | 710b02d–5a76ae3 | [Sol follow-up](#notes-for-later-stages) |
+| 03.2 Accounts and sessions | approved | 92564ce–62e94f9 | [Review](../../reviews/03-2.md) |
+| 03.3 Pages for sign-in and setup | approved | 4d53784–8a84cfc | [Review](../../reviews/03-3.md) |
+| 03.4 OpenID Connect | approved | 47e8004–a3712b9 | [Review](../../reviews/03-4.md) |
+| 03.5 Administration and image | approved | a6ceb99–e8a9826, 6c14122 | [Review](../../reviews/03-5.md) |
+| 03.6 Account pages | approved | c25106f–c6937bb, 909faf6, e78feb4 | [Review](../../reviews/03-6.md) |
+| 03 plan review | approved | 710b02d–6c14122 | [Review](../../reviews/03-plan.md) |
 | 04.1 Access rules and database | open | | |
 | 04.2 Principal | open | | |
 | 04.3 Personal files stay private | open | | |
@@ -66,6 +66,97 @@ entry below. Sessions of the final review end with `done`.
 None.
 
 ## Notes for later stages
+
+Newest first: `stage — note`.
+
+- 03 plan review. [P03.5-R1](../../reviews/03-5.md) was fixed in 6c14122.
+  The production images passed OIDC on fresh volumes and cleanup after
+  SIGINT. Existing volumes retain their permissions. The review also covered
+  MinIO, 27 Chromium tests and 20 crash recovery cycles.
+
+- 04–05 specification. The owner approved the saved-directory contract in
+  `15faa0b` through `5a1a4d6` after the final Astra Low follow-up found no
+  remaining issues. Implement persistence and navigation in plan 04, then
+  grant editing in plan 05. This approval covers the specification.
+
+- 03.5–03.6 review follow-up. The joint review found no P0 or P1 issues.
+  CLI, admin socket error responses, canonical directory responses and
+  independent rate limits gained coverage in `909faf6`. Sol Medium found
+  no P0–P2 issues in that follow-up. Its two optional test improvements
+  landed in `e78feb4`, with focused race tests, lint and neutrality passing.
+
+- 03.6 implementation. The owner authorized implementing 03.6 while the
+  03.5 production-image verification is blocked. Account pages support
+  credential changes, session listing and revocation, and sign-out without
+  scripts. Browser revocation revalidates the caller and target in the write
+  transaction. Host builds, the full Go race suite, both Chromium account
+  scenarios and the OIDC flow against a local Vela Auth process passed. The
+  production-image verification remains pending.
+
+- 03.5 implementation. The admin socket has guarded stale-file recovery,
+  structured responses, issuer metadata, and live full-session counts.
+  Directory lookups share IP throttling with authentication. The CLI renders
+  human-readable UTC output. The local stand and OIDC CI job are configured.
+  The Go race suite, targeted admin and CLI tests, neutrality, lint, ShellCheck and
+  the container runtime scenario with locally built binaries passed. Test
+  containers, network and volumes were removed.
+
+- 03.4 implementation. Vela Auth uses Zitadel OIDC v3.56.0 and advertises
+  the library's `client_id` and `c_hash` claims. The server rotates
+  signing keys and persists its encryption key. The callback checks the
+  browser binding and a live full session before code issuance. SQLite
+  stores a repeated-use marker until the request is cleaned up, preventing
+  later token issuance for that request. The full Go race suite, lint,
+  neutrality check, targeted protocol and storage tests, and the Chromium
+  setup scenario without JavaScript passed. The protocol test validates
+  issued tokens independently with go-oidc v3.22.0.
+
+- 03.3 implementation: Browser forms check origin, body size, and CSRF in
+  that order. Missing or invalid browser bindings share the expired-request
+  page. A late authorization request failure preserves the new local session.
+  A minimal authenticated account page completes standalone sign-in. The
+  OIDC callback is wired in 03.4. The Go race suite, lint, neutrality checks,
+  all 26 Chromium tests, and nginx E2E passed. Example validation passed with
+  nginx:1.30-alpine and Caddy 2.10.2 after Docker ran out of space unpacking
+  nginx:stable.
+
+- 03.2 implementation: Sign-in checks both limiter buckets before verification.
+  A successful sign-in refreshes an older supported password hash in the
+  session transaction. Setup consumes all setup sessions and returns a full
+  one. Resolution updates full-session activity at most hourly. Password
+  changes retain the current session ID and rotate its token. Credential
+  writes recheck the session and generation after hashing. Username changes
+  preserve sessions and generation, including case-only changes. Full test
+  suite, lint, and neutrality checks passed.
+
+- 03.2 setup expiry: The owner confirmed AUTH 6. Setup expires at the
+  earlier of ten minutes and temporary-password expiry. After password
+  expiry an administrator must reset it.
+
+- 03.1 Sol Medium follow-up: Backups use the same absolute destination
+  for file creation and SQLite. Origin validation accepts ASCII DNS names
+  and standard IP literals. Healthcheck uses the configured loopback IP.
+  Sol Medium confirmed closure on Linux. The literal filename regression
+  is Linux-compatible and skipped on Windows, where that filename is invalid.
+  The Go race suite, lint, and neutrality checks passed.
+
+- 03.1 review follow-up: Origin checks compare canonical IP literals and
+  validate explicit ports. Backup opens an existing source read-only and
+  uses the shared SQLite connection settings. Tests cover a missing source,
+  restoration, and the connection settings after reconnecting. Passed the
+  full Go race suite, lint, and neutrality checks.
+
+- 03.1 implementation: The branch starts from the Plan 01 merge, as specified
+  in Plan 03. The three implementation commits split the account server and
+  client, add validated settings and commands, and install the embedded auth
+  schema on a new database. An existing draft schema is refused without
+  migrating it. Tests check WAL, FULL synchronization, foreign keys and
+  busy timeout on reopened connections, file permissions, cascading session
+  revocation, exact cleanup boundaries, and opening the database from
+  a second process. Passed `make test` with `umask 0022`, `make lint`,
+  `make check-neutrality`, `go build ./...`, `go vet ./...` and
+  `make build-auth`. The owner confirmed that the OIDC integration check
+  becomes mandatory when task 03.5.3 introduces it.
 
 - 02.4 follow-up: List refresh waits while an internal drag is active.
   Canceling the drag wakes a deferred refresh, while accepting the drop
@@ -122,8 +213,6 @@ None.
   Stage 02.2 must initialize upload.js directly. The selection module
   reads the current boxes on every change and vela:list. Passed make
   test, make lint, make check-neutrality and all 27 browser tests.
-
-Newest first: `stage — note`.
 
 - 01 plan review approved — Follow-up closed P01-R1 through P01-R4 in
   12d6a29, 279c08c, 247fd69 and 05df48d. Browser regressions in 18b0268

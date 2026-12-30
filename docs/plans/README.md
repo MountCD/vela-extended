@@ -82,7 +82,7 @@ refactoring never shares a commit with a change in behavior. Do not squash.
 | `make test-webui` | stages that touch templates, styles, scripts or handlers | minutes |
 | `make test-e2e`, `make validate-examples` | delivery, headers or proxy examples changed | minutes, Docker |
 | `make test-s3` | storage or upload path changed; end of each plan | minutes, Docker |
-| `make test-oidc` | from plan 03 on: end of each stage of 03 to 07 | minutes, Docker |
+| `make test-oidc` | after task 03.5.3 introduces it, at the end of that stage and each later stage through plan 07 | minutes, Docker |
 
 Do not run `make lint` and `make test` at the same time.
 `TestPublicIndexDuringHiddenMove` needs about 30 seconds, has a 10 second deadline

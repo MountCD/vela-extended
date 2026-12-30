@@ -11,6 +11,10 @@
   files and folders to upload them, or drag entries into a directory to move
   them. Drag moves submit to the same handler as the Move form.
 
+- Add the standalone Vela Auth server, its OpenID Connect provider and local
+  account administration. Signed-in users can change their username or
+  password and manage sessions in the browser without scripts.
+
 ## v0.11.1 — 2026-12-21
 
 ### Fixed

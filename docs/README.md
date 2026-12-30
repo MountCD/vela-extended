@@ -16,6 +16,7 @@ settings and assumptions needed to adapt the supplied configurations.
 | [Theme contract](theme.md) | Template files, data, helpers, and browser constraints | `internal/index/`, `internal/server/public.go` |
 | [WebUI design](specs/webui-design.md) | Visual style, components, and rules for extending the WebUI | `internal/index/theme/`, `internal/index/icons.go` |
 | [Web sign-in](web-auth.md) | Sessions, signed-in views, caching, and browser policies | `internal/service/web.go`, `internal/service/webview.go`, `internal/server/web.go` |
+| [Vela Auth server](vela-auth.md) | Account pages, OIDC, configuration and operation | `cmd/vela-auth/`, `internal/auth/` |
 | [Contributing](../CONTRIBUTING.md) | Toolchain, verification, and change process | `Makefile`, `.github/workflows/` |
 
 ## Specifications and historical records

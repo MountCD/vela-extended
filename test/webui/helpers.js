@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { test as base, expect } from '@playwright/test';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, open, readFile, rm } from 'node:fs/promises';
+import { request } from 'node:http';
+import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,6 +37,72 @@ async function ready(url, child) {
 
 export const test = base.extend({
   env: [{}, { scope: 'worker', option: true }],
+  auth: async ({}, use) => {
+    const listen = await address();
+    const url = 'http://auth.localhost:' + listen.split(':')[1];
+    const directory = await mkdtemp(join(tmpdir(), 'vela-auth-webui-'));
+    const socketPath = join(directory, 'admin.sock');
+    const secret = join(directory, 'secret');
+    const binary = fileURLToPath(new URL('../../bin/vela-auth', import.meta.url));
+    const inherited = Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !name.startsWith('VELA_')),
+    );
+    let child;
+    let stopped;
+    try {
+      await writeFile(secret, randomUUID(), { mode: 0o600 });
+      child = spawn(binary, ['serve'], {
+        stdio: 'ignore',
+        env: {
+          ...inherited,
+          VELA_AUTH_LISTEN: listen,
+          VELA_AUTH_ISSUER: url,
+          VELA_AUTH_CLIENT_URL: 'http://' + listen,
+          VELA_AUTH_CLIENT_SECRET_FILE: secret,
+          VELA_AUTH_DB: join(directory, 'auth.sqlite'),
+          VELA_AUTH_SOCKET: socketPath,
+          VELA_AUTH_INSECURE: 'on',
+        },
+      });
+      stopped = once(child, 'close');
+      await once(child, 'spawn');
+      await ready('http://' + listen, child);
+      await use({
+        url,
+        create: username => new Promise((resolve, reject) => {
+          const body = JSON.stringify({ username });
+          const req = request({
+            socketPath,
+            path: new URL('create', 'http://localhost/users/').pathname,
+            method: 'POST',
+            headers: { Host: 'localhost', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
+          }, response => {
+            let raw = '';
+            response.setEncoding('utf8');
+            response.on('data', chunk => { raw += chunk; });
+            response.on('error', reject);
+            response.on('end', () => {
+              if (response.statusCode !== 200) {
+                reject(new Error('Account creation failed: ' + response.statusCode));
+                return;
+              }
+              try { resolve(JSON.parse(raw).temporary_password); } catch (error) { reject(error); }
+            });
+          });
+          req.on('error', reject);
+          req.end(body);
+        }),
+      });
+    } finally {
+      if (child?.pid) {
+        child.kill('SIGTERM');
+        const timer = setTimeout(() => child.kill('SIGKILL'), 5000);
+        await stopped;
+        clearTimeout(timer);
+      }
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
   velad: [async ({ env }, use) => {
     const listen = await address();
     const url = 'http://' + listen;

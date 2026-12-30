@@ -136,7 +136,7 @@ Sessions(ctx, userID string) ([]Session, error)
 RevokeSession(ctx, userID, sessionID string) error
 RevokeOthers(ctx, userID, keepSessionID string) error
 ChangePassword(ctx, token string, in ChangePasswordInput) (newToken string, err error)
-ChangeUsername(ctx, token, newName, password string) error
+ChangeUsername(ctx, token, newName, password string, ip netip.Addr) error
 Create, Info, List, SetDisabled, ResetPassword, RevokeAll // administration
 ```
 

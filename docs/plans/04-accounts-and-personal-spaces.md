@@ -68,9 +68,13 @@ LastSeenAt, ExpiresAt}`; reader methods `AccountByIdentity`, `AccountByID`,
 - [ ] SQL exactly as in ACC 2. `Spaces` returns all rows ordered by prefix; shared
   spaces are few, personal ones as many as accounts: add `SpacesOverlapping(ctx,
   prefix)` for the checks that run on every write.
+- [ ] In the same migration, add saved-directory and directory trash member
+  tables and repositories (ACC 3.1 and 8). Keep file and symlink trash rows
+  compatible. Index saved prefixes and directory trash group IDs.
 
 **Tests:** migration from a `v0.11.1` database with objects, trash, links and
-sessions; constraints; each method; `velad backup` contains the new tables.
+sessions; constraints; each method; backups contain the new tables; older
+file-only groups are still listed, restorable and purgeable.
 
 - [ ] Commit: `feat(store): accounts, spaces and account sessions`
 
@@ -81,7 +85,8 @@ sessions; constraints; each method; `velad backup` contains the new tables.
 - [ ] ACC 3, including `VELA_HOMES_PREFIX` and the startup check.
 
 **Tests:** first account claims; each conflict separately (object below, object at
-the path, trash entry, policy); second account; same identity twice; name
+the path, trash entry, policy, an empty key-created saved directory below the
+proposed root, a saved directory trash member); second account; same identity twice; name
 change; 20 parallel calls for the same identity give one account; same subject
 with another issuer gives another account; a changed setting stops `serve`.
 
@@ -312,6 +317,37 @@ homes root itself 404; expired objects.
 - [ ] Commit: `feat(web): navigation and actions for accounts`
 
 ### Task 4.5.3: Management for accounts
+
+- [ ] Add `CreateSavedDirectory` to the account service allowlist with current
+  write checks at the parent and target. Persist folders created by the
+  directory form and record the creator account ID in the same transaction
+  (ACC 3.1). Render saved empty folders in
+  parent listings and at their normal URLs when the viewer has access. Carry
+  saved folders through rename, move, trash and restore. Include empty-only
+  groups in listing, pagination and retention. Apply write and namespace checks
+  within the same transaction for file and directory mutations. Expose saved
+  prefixes through the existing unfiltered, nonrecursive REST and CLI listing
+  contract in SPEC. Implement the additive recursive move, delete and purge
+  response fields in SPEC 10.4 and the CLI handling in SPEC 12. Keep individual
+  file trash entries and group operations interoperable (ACC 8). Plan 05 adds
+  grant editing for creators and administrators.
+
+**Saved directory checks:** after removing the last file under an implicit
+parent `a/`, a read-only viewer with access to both directories can navigate
+from the root of the location through `a/` to the saved empty `a/b/`. Check
+that a viewer without access to the saved child sees no row or breadcrumb
+created by that child. List and open an empty folder after sign-out and
+sign-in and after a restart; remove the last file; rename, move, trash and undo
+an empty folder; reject repeat and concurrent duplicate directory creation
+without changing its creator; reject concurrent file and directory creation at
+the same path; verify that a different account cannot discover a private folder
+by URL. Cover directory-only and mixed trash, a destination conflict with full
+rollback, and directory-only retention without blob operations. Test listing
+deduplication, cursor boundaries, object filters, recursive listing and prefix
+scope. Exercise empty-only and mixed recursive REST and CLI operations, unchanged
+object counts and trash IDs, group restore after individual file restoration,
+and denial when an account can write the target but lacks write access at its
+parent.
 
 - [ ] All routes of plan 01 with an account principal. Where a method compares
   against a key's prefix, use the level. Trash lists groups of the own space.

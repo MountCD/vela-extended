@@ -67,8 +67,9 @@ progress before its commit.
 
 **Tests:** complete outputs; overlap in both directions; the homes root; a file at
 the path or a parent; adoption count; a grant inside, at, and outside a shared
-space; root grant; grant in a personal space refused; removal deletes only the
-grants below; changes work while the server runs.
+space; root grant; admin grant and revoke on a saved personal directory,
+including an empty one; refusal on an implicit personal directory; removal
+deletes only the grants below; changes work while the server runs.
 
 - [ ] Commits: `feat(service): shared spaces and administrative grants`,
   `feat(velad): share and grant commands`
@@ -189,6 +190,11 @@ Read ACC 6.3, 8, MGT 4.10.
 
 ### Task 5.4.1: Trash with grants
 
+- [ ] Apply ACC 8 checks to every saved directory member of a trash group, with
+  the same transaction and current permission checks as object members. Test a
+  mixed subtree containing an empty read-only child and verify rollback when
+  authority changes or the destination now conflicts.
+
 - [ ] Visibility, restore rules including the refusal for foreign personal spaces,
   Location column, paging after filtering.
 
@@ -242,13 +248,30 @@ scope)`, `RemoveGrant(ctx, p, prefix, accountID)`, `ListShared(ctx, p)`.
   of the others, and the flag.
 - [ ] Lookup through `oidcclient.Lookup`, then `EnsureAccount`, then `SetGrant` with the
   account ID. The limiter of ACC 10.1.
-- [ ] "Shared by me" on the shared page.
+- [ ] Apply ACC 3.1 to saved directories, including empty ones. Use the grant
+  resolver for live inheritance. Recheck the creator's write access in the
+  grant transaction and allow administration through the existing grant commands.
+- [ ] Show last-editor attribution and currently manageable grants in the shared
+  page, including creator-managed grants outside the creator's own space
+  (ACC 10.2). Keep existing attribution when a creator loses access. Offer
+  removal of an exact direct grant on an absent directory only to the current
+  owner of the containing personal space, under ACC 3.1 and 10.1.
 
 **Tests:** share, change, remove; every message; the home itself, a virtual
-directory, a file, a foreign directory, a shared space → not possible; a recipient
-sees no share action and gets 404 on the route; name of an account that was
-renamed, and of another that took the old name (the new holder gets access, the
-old one does not); 31 lookups; provider down; escaping of names.
+directory, a file and an unauthorized foreign directory → not possible; a
+recipient who did not create the folder sees no share action and gets 404 on
+the route. Test creator and admin editing on an empty directory, a child
+override, live parent grant changes, and creator access revoked before saving.
+Verify the menu and mutation rules for personal-space owners, non-owner
+creators, other writers and administrators. After removing a direct grant,
+verify both inherited read and inherited write and the notice shown to the
+editor. Trash a previously shared directory, remove its direct grant as the
+personal-space owner, restore the directory and verify that the removed grant
+does not reappear. Verify that another writer cannot remove that grant and the
+owner cannot add or update grants while the directory is absent. Check grant
+attribution and visibility after creator revocation and
+account rename. Also test a different account taking the previous name,
+31 lookups, provider downtime and escaping names.
 
 - [ ] Commit: `feat(web): share directories with other accounts`
 

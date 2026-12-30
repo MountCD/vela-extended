@@ -119,7 +119,7 @@ means a directory with everything below it.
 | Route | GET fields | POST fields | Success |
 | --- | --- | --- | --- |
 | `directory` | `path` | none (`405`) | page, or `303` to the plain URL |
-| `directory/new` | `directory` | `directory`, `name` | `303` to `directory?path=…` |
+| `directory/new` | `directory` | `directory`, `name` | `303` to the saved directory URL, or to `directory?path=…` before saved directories are available |
 | `directory/edit` | `path` | `path`, `revision`, policy fields | `303` to the parent, `saved` |
 | `upload` | `directory` | multipart, section 4.3 | `303` to the directory, `uploaded` |
 | `rename` | `path` | `path`, `id`, `revision`, `name` | `303` to the directory, `renamed` |
@@ -137,15 +137,18 @@ entry through `path`. `bulk` with one selected entry renders the single form.
 
 ### 4.1 Virtual directories
 
-Directories exist only while they hold an object. The page
-`directory?path=P` closes the gap for a directory that is still empty:
+The page `directory?path=P` opens a writable directory that has no saved
+directory record or visible content. Saved directories follow ACC section 3.1.
 
-- If `P` has content the viewer can see, answer `303` to `/P`, keeping only the
+- If the normal URL for `P` is available to the viewer, including an implicit
+  ancestor of a readable saved directory under ACC section 6, answer `303` to
+  `/P`, keeping only the
   query parameters `select`, `all`, `result`, `n` and `undo`.
 - Otherwise render the ordinary index page for `P` with no entries, the empty
   text "This directory is empty. It is kept once it holds a file.", and the
   same toolbar as any writable directory.
-- The URL survives reload, bookmarks and nested creation. Nothing is stored.
+- The virtual URL survives reload and bookmarks. Opening it alone stores
+  nothing. Explicit creation through section 4.2 persists a saved directory.
 - Breadcrumbs and `..` of a virtual page link to
   `/_vela/directory?path=…` for prefixes that have no content.
 
@@ -158,9 +161,13 @@ Form "New directory" with one field `name` ("Name"), button "Create directory".
   `/`. Otherwise: field error "Use a name without slashes, control characters or
   a leading reserved word."
 - A live object at `directory + name` gives "A file with this name already
-  exists."; a directory with content gives "A directory with this name already
-  exists."
-- Success stores nothing and opens the virtual directory.
+  exists."; an existing directory with content or a saved directory gives
+  "A directory with this name already exists." Return `409`, including on a
+  concurrent duplicate submission, and preserve the existing directory,
+  creator and grants.
+- With saved directories (ACC section 3.1), success stores the directory and
+  opens its normal URL. Before that feature is available, success opens the
+  virtual directory.
 
 ### 4.3 Upload
 

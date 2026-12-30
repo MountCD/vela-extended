@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · {{.Site}}</title>
+  <link rel="icon" href="{{.IconURL}}">
+  <link rel="stylesheet" href="{{.StyleURL}}">
+</head>
+<body>
+  <header class="site">
+    <span class="brand">{{.Site}}</span>
+    {{if .SignedIn}}<nav aria-label="Account navigation"><a href="{{.ClientURL}}">Back to files</a> <a href="/account">Account</a></nav>{{end}}
+  </header>
+  <main>
+    <h1>{{.Title}}</h1>
+    {{if eq .Kind "account"}}
+      {{template "account" .}}
+    {{else if eq .Kind "logout"}}
+      <form class="form" action="/logout" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="button button-primary" type="submit">Sign out</button>
+        {{if .SignedIn}}<a href="/account">Cancel</a>{{else}}<a href="{{.ClientURL}}">Back to files</a>{{end}}
+      </form>
+    {{else if .Kind}}
+      {{template "credentials" .}}
+    {{else}}
+      {{if .Message}}<p>{{.Message}}</p>{{end}}
+      {{if .ContinueURL}}<a class="button button-primary" href="{{.ContinueURL}}">Continue to Vela</a>{{end}}
+    {{end}}
+  </main>
+</body>
+</html>

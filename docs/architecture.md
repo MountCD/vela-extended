@@ -24,6 +24,14 @@ nor concrete storage packages; domain errors map to HTTP/API errors only in
 exclusion of the S3 SDK from the CLI are enforced by
 [`internal/archtest`](../internal/archtest/arch_test.go).
 
+## Account server
+
+[Vela Auth](vela-auth.md) is a separate process with its own SQLite store.
+Its browser pages and OIDC provider use the same account sessions. Session
+revocation also invalidates access tokens and pending authorization grants
+associated with that session. The local Unix socket carries administration
+requests from `velad user`.
+
 ## Authorization and object lifecycle
 
 API keys arrive only in `Authorization: Bearer`, or once in the optional

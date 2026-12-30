@@ -132,6 +132,7 @@ CREATE TABLE auth_requests (
     code_hash       BLOB    UNIQUE,
     code_expires_at INTEGER,
     code_used_at    INTEGER,
+    code_replayed_at INTEGER,
     created_at      INTEGER NOT NULL,
     expires_at      INTEGER NOT NULL
 ) STRICT;
@@ -144,6 +145,7 @@ CREATE TABLE access_tokens (
     expires_at      INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX access_tokens_session ON access_tokens (session_id);
+CREATE INDEX access_tokens_auth_request ON access_tokens (auth_request_id);
 
 CREATE TABLE signing_keys (
     id         TEXT    PRIMARY KEY,
@@ -170,7 +172,7 @@ ID: lower-case ULID, never changes, is the OIDC `sub`. Username:
 | Status | Condition | Can |
 | --- | --- | --- |
 | `disabled` | `disabled=1` | nothing |
-| `pending` | `temporary_expires_at` set | sign in with the temporary password until it expires, then only finish setup |
+| `pending` | `temporary_expires_at` set | sign in and finish setup before the temporary password expires |
 | `active` | otherwise | sign in |
 
 Every operation below is one transaction and increments `generation` unless noted:
@@ -186,7 +188,8 @@ Every operation below is one transaction and increments `generation` unless note
 | change username | update the name; sessions stay, `generation` unchanged |
 
 Temporary password: 32 random bytes, base64url. Shown once by the command that
-created it; only its hash is stored.
+created it; only its hash is stored. After expiration an administrator must
+reset the password before the user can sign in or finish setup.
 
 `generation` closes a race: verifying a password takes long and happens outside
 the transaction. The transaction that creates the session requires the
@@ -199,7 +202,9 @@ password. Zero rows updated means invalid credentials.
   salt, 32-byte output, stored as a PHC string
   `$argon2id$v=19$m=65536,t=3,p=4$SALT$HASH` (unpadded standard base64).
   Verification uses the parameters of the stored string. After a successful
-  sign-in with other parameters, store a new hash.
+  sign-in with other parameters, store a new hash. Accept stored version 19
+  profiles with memory 32768–65536 KiB, time 2–3, parallelism 1–4, 16-byte
+  salts and 32-byte outputs.
 - At most 4 hashes are computed at once per process (a semaphore that respects
   the request context). Each one takes 64 MiB, so an unlimited number would let
   anonymous visitors exhaust memory.
@@ -296,6 +301,9 @@ Therefore every authorization request is bound to the browser that started it:
    "Continue to Vela" to `<client URL>/_vela/auth/login`.
 
 The value may be shared by several tabs and is not replaced while it exists.
+Browser form POSTs check the origin before reading the bounded body. At the
+CSRF step, a request ID without a valid binding cookie receives the same
+expired-request page. An origin or CSRF rejection otherwise returns 403.
 
 ### 7.2 Rules for `/authorize`
 
@@ -323,8 +331,10 @@ An auth request lives 30 minutes.
 | active | full session, complete the request, `303 /authorize/callback?id=ID` |
 
 Completing a request is one statement: set `session_id` where `session_id IS
-NULL` and the request has not expired. Without `request`, sign-in and setup end
-at `303 /account`. All failures read "The username or password is incorrect.",
+NULL` and the request has not expired. If it expires or is completed by another
+submission while credentials are being processed, keep the newly issued local
+session and show the expired-request page. Without `request`, sign-in and setup
+end at `303 /account`. All failures read "The username or password is incorrect.",
 including disabled accounts and expired temporary passwords, with status `401`.
 
 ### 7.4 Setup page
@@ -343,12 +353,15 @@ username is taken."
 - `AuthRequestByCode` consumes the code atomically: `UPDATE … SET code_used_at =
   now WHERE code_hash = ? AND code_used_at IS NULL AND code_expires_at > now`, and
   the session must still be valid. A second use finds `code_used_at` set: delete
-  every access token with this `auth_request_id`, then fail. The code counts as
+  every access token with this `auth_request_id`, record the repeated use
+  until the request is cleaned up, then fail. Token issuance requires a
+  consumed request with no repeated use. The code counts as
   used even when a later check (PKCE, secret) fails.
 - The access token is opaque and belongs to the session: it expires with it and
   dies with it. No refresh tokens, no `offline_access`.
 - ID token: RS256, valid 5 minutes, claims `iss sub aud exp iat auth_time nonce
-  amr at_hash azp preferred_username`.
+  amr at_hash azp preferred_username client_id c_hash`. The last two claims
+  come from the pinned provider and are advertised in discovery.
 - `/userinfo` answers `sub` and `preferred_username` for a live token and updates
   `last_seen_at`; anything else fails. This is how `velad` learns about
   revocation, so it must never be cached.
@@ -513,10 +526,12 @@ Unix socket, mode 0600, in a directory with mode 0700. A stale socket file is
 removed only if connecting to it is refused; a live one is an error. HTTP on
 it: `POST /users/{operation}`, JSON, body at most 4 KiB, unknown fields refused.
 Errors: `400 invalid_username`, `404 unknown_user`, `409 username_taken`, `500
-internal`, as `{"error":"CODE"}`.
+internal`, as `{"error":"CODE"}`. Malformed requests receive
+`400 invalid_request`.
 
 User DTO: `id`, `username`, `status`, `created_at`, `last_login_at`,
-`temporary_expires_at`, `sessions` (count). `create` and `reset-password` add
+`temporary_expires_at`, `sessions` (live full sessions). Unset timestamps
+are JSON null, and an empty list returns `users: []`. `create` and `reset-password` add
 `temporary_password`. Every successful answer also carries `issuer`.
 
 ### 12.2 Commands
