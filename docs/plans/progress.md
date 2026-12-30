@@ -28,9 +28,9 @@ entry below. Sessions of the final review end with `done`.
 | 03.2 Accounts and sessions | approved | 92564ce–62e94f9 | [Review](../../reviews/03-2.md) |
 | 03.3 Pages for sign-in and setup | approved | 4d53784–8a84cfc | [Review](../../reviews/03-3.md) |
 | 03.4 OpenID Connect | approved | 47e8004–a3712b9 | [Review](../../reviews/03-4.md) |
-| 03.5 Administration and image | blocked | a6ceb99–e8a9826 | [Review](../../reviews/03-5.md) |
+| 03.5 Administration and image | changes required | a6ceb99–e8a9826 | [Review](../../reviews/03-5.md) |
 | 03.6 Account pages | blocked | c25106f–c6937bb, 909faf6, e78feb4 | [Review](../../reviews/03-6.md) |
-| 03 plan review | blocked | 710b02d–f7aceb7 | [Review](../../reviews/03-plan.md) |
+| 03 plan review | changes required | 710b02d–f7aceb7 | [Review](../../reviews/03-plan.md) |
 | 04.1 Access rules and database | open | | |
 | 04.2 Principal | open | | |
 | 04.3 Personal files stay private | open | | |
@@ -63,13 +63,12 @@ entry below. Sessions of the final review end with `done`.
 
 ## Blocked
 
-- 03.5, 03.6 and plan 03. The Docker daemon started, but the reviewing
-  process lacked permission to open its socket. Both `make test-oidc` and
-  `make test-s3` stopped before the image builds. Repeat both from a session
-  with Docker access. Verify interruption cleanup and inspect the runtime
-  configuration and test logs before approval. The previous image build
-  reached SQLite compilation before running out of disk space. This run
-  did not reach that step.
+- 03.6 awaits [P03.5-R1](../../reviews/03-5.md). At 3a24d3d both Docker
+  images built, but the production auth image started with /data and /socket
+  at 0755. The server refused startup. An isolated image with explicit 0700
+  modes passed OIDC and interruption cleanup. Fix the two COPY instructions
+  in a separate implementation session and repeat `make test-oidc` before
+  approval. `make test-s3` passed.
 - Host verification at f7aceb7 covered the OIDC flow, 27 Chromium tests and
   20 crash recovery cycles. See the linked reports for scope and limitations.
 

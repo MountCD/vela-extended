@@ -1,6 +1,6 @@
 # Plan 03 review through f7aceb7
 
-Verdict: blocked pending Docker verification.
+Verdict: changes required.
 
 ## Threats and residual risks
 
@@ -78,9 +78,21 @@ full run. The subsequent full `make test` passed. A search for eight known
 fixture values found no matches in the captured Go and Playwright test
 output. No production code was changed.
 
+## Docker verification at 3a24d3d
+
+`make test-s3` passed all four packages against MinIO. `make test-oidc`
+built both images but failed the health check on fresh volumes. See
+[P03.5-R1](03-5.md) for the startup error and verified correction.
+
+A disposable image built from the same source with explicit directory modes
+passed `scripts/test-oidc.sh` with the production velad image. A second run
+received SIGINT after account creation and exited 130. Both runs removed all
+containers, networks, volumes and temporary directories belonging to the test.
+Both services ran as 65532:65532. Snapshots of docker inspect, docker top and
+container logs plus script output contained none of the client secret,
+temporary password or permanent test password.
+
 ## Not verified
 
-The Docker socket denied access for both `make test-oidc` and `make test-s3`.
-Image startup, runtime configuration, cleanup after SIGINT and container
-log checks remain outstanding. The host checks do not establish that all
-secrets across all suites were absent from all logs.
+The unchanged production image cannot complete the flow. The log checks
+cover the sampled output and known fixtures, not every ephemeral token.
