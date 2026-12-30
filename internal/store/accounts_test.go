@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -122,12 +123,37 @@ func TestAccountRepositories(t *testing.T) {
 			t.Fatal(table)
 		}
 	}
+	idleCutoff := t0.Add(30 * time.Minute)
+	idle := session
+	idle.IDHash = []byte("idle")
+	idle.ExpiresAt = session.ExpiresAt.Add(time.Hour)
+	idle.LastSeenAt = idleCutoff.Add(-time.Millisecond)
+	boundary := idle
+	boundary.IDHash = []byte("boundary")
+	boundary.LastSeenAt = idleCutoff
+	other := entry
+	other.ID = "other"
+	other.OriginalPrefix = "homes/a/p/sub/"
 	check(s.Update(ctx, func(tx *Tx) error {
-		n, err := tx.DeleteStaleAccountSessions(ctx, session.ExpiresAt, t0)
+		check(tx.InsertDirectoryTrash(ctx, other))
+		check(tx.InsertAccountSession(ctx, idle))
+		check(tx.InsertAccountSession(ctx, boundary))
+		n, err := tx.DeleteStaleAccountSessions(ctx, session.ExpiresAt, idleCutoff)
 		check(err)
-		if n != 1 {
+		if n != 2 {
 			t.Fatal(n)
 		}
+		for _, hash := range [][]byte{session.IDHash, idle.IDHash} {
+			if _, err := tx.AccountSessionByHash(ctx, hash); !errors.Is(err, domain.ErrNotFound) {
+				t.Fatalf("stale session %q: %v", hash, err)
+			}
+		}
+		remaining, err := tx.AccountSessionByHash(ctx, boundary.IDHash)
+		check(err)
+		if !reflect.DeepEqual(remaining, boundary) {
+			t.Fatal(remaining)
+		}
+		check(tx.DeleteAccountSession(ctx, boundary.IDHash))
 		check(tx.InsertAccountSession(ctx, session))
 		check(tx.DeleteAccountSession(ctx, session.IDHash))
 		check(tx.InsertAccountSession(ctx, session))
@@ -138,6 +164,11 @@ func TestAccountRepositories(t *testing.T) {
 		}
 		return tx.DeleteDirectoryTrash(ctx, entry.ID)
 	}))
+	members, err = s.DirectoryTrashGroup(ctx, entry.GroupID)
+	check(err)
+	if len(members) != 1 || members[0] != other {
+		t.Fatal(members)
+	}
 }
 
 func TestMigrateAccountsKeepsV7Data(t *testing.T) {
