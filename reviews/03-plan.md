@@ -1,6 +1,6 @@
-# Plan 03 review through f7aceb7
+# Plan 03 review through 6c14122
 
-Verdict: changes required.
+Verdict: approved.
 
 ## Threats and residual risks
 
@@ -92,7 +92,19 @@ Both services ran as 65532:65532. Snapshots of docker inspect, docker top and
 container logs plus script output contained none of the client secret,
 temporary password or permanent test password.
 
-## Not verified
+## Independent follow-up at 6c14122
 
-The unchanged production image cannot complete the flow. The log checks
-cover the sampled output and known fixtures, not every ephemeral token.
+The two final directory copies now set mode 0700. The startup checks are
+unchanged. The committed production images passed `make test-oidc` on fresh
+volumes. A read-only mount of the running server's volumes confirmed 0700
+on /data and /socket, 0600 on /socket/admin.sock and 65532:65532 ownership
+on all three paths.
+
+The normal run exited 0 and the interrupted run exited 130. Both removed
+their containers, network, volumes and temporary directory. The same three
+credentials were absent from the sampled output. This check does not cover
+every ephemeral token. BuildKit flagged VELA_AUTH_DB and VELA_AUTH_SOCKET
+by name. Both values are filesystem paths.
+
+`make test`, `make lint` and `make check-neutrality` passed. No open findings
+remain. Existing volumes keep their previous permissions.
