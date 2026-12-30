@@ -16,7 +16,10 @@ theme/
 └── assets/
     ├── style.css
     ├── favicon.svg
-    └── favicon.ico
+    ├── favicon.ico
+    ├── selection.js
+    ├── upload.js
+    └── drag-drop.js
 ```
 
 Mount overrides read-only at a container path and set `VELA_THEME_DIR` to that
@@ -138,6 +141,37 @@ Indicators follow the name outside its link, because a link must not contain
 focusable elements. Custom themes opt in with `{{range .Flags}}{{flagIcon .}}{{end}}`
 and a footer like the default; themes without these calls keep working.
 Without web sign-in, anonymous markup is byte-for-byte unchanged.
+
+## Drag and drop
+
+Load the default scripts as separate modules using the `asset` helper. Load
+`selection.js` for writable selection views, `upload.js` when `Page.Can.Upload`,
+and `drag-drop.js` when `Page.Can.Drop` or `Page.Can.Upload`. Custom themes can
+replace any module independently by overriding its asset file. Keep the
+native Upload and Move forms available with scripts disabled.
+
+| Element | Attributes used by the modules |
+| --- | --- |
+| `form#bulk` | `data-directory` for the raw current prefix, `data-visibility` for the upload default, and `data-max-bytes` for the upload limit. The `csrf` field holds the form token |
+| Movable `.entry` | `data-path` when `Can.Move`, with a trailing slash for directories. The script adds `draggable` |
+| Directory row, parent row or breadcrumb | `data-drop` when the corresponding `Can.Drop` allows it. The value is the raw target prefix, empty at root |
+| Upload link | `data-upload` on the link to the native upload form |
+
+Keep `.entries` or `.empty` directly inside `main` so the uploader can replace
+the listing and the drop handler can highlight the default target. Use the
+server-provided prefixes in these attributes.
+
+The modules communicate with `CustomEvent` on `document`.
+
+| Event | Detail and behavior |
+| --- | --- |
+| `vela:upload` | `{files: [{file, directory}], notes: [string]}`. The picker and drop handler submit entries to the queue |
+| `vela:before-list-refresh` | Cancelable. The drop handler cancels it while accepted folders are being read or an internal drag is active |
+| `vela:drag-canceled` | Emitted when an internal drag ends without submitting a move. The upload queue can resume a deferred refresh |
+| `vela:list` | Emitted after a replacement list is installed so selection and draggable rows can be initialized again |
+
+See the [drag-and-drop specification](specs/webui-drag-drop.md) for the full
+event and form contract.
 
 Reference templates live in [`internal/index/theme/`](../internal/index/theme/).
 Rendering, escaping, partial overrides, and startup checks are covered by

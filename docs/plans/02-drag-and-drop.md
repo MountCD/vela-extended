@@ -163,8 +163,8 @@ Read DND 5.
 ### Task 2.4.1: Move by dragging
 
 - [ ] Before implementing DND 5, rename
-  [drag.stage-2.4.1.js](../../test/webui/drag.stage-2.4.1.js) to
-  `test/webui/drag.spec.js` and run the original regression test. Keep its
+  `test/webui/drag.stage-2.4.1.js` to
+  [`test/webui/drag.spec.js`](../../test/webui/drag.spec.js) and run the original regression test. Keep its
   assertions for the draggable attribute, destination URL and moved file.
 - [ ] Implement DND 5 with a real form submission.
 

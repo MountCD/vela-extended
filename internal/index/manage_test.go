@@ -33,8 +33,8 @@ func TestManagementControls(t *testing.T) {
 	if strings.Contains(buf.String(), "Actions for other/") || strings.Count(buf.String(), `class="menu"`) != 2 {
 		t.Error("unexpected menu")
 	}
-	if strings.Contains(buf.String(), "<script") {
-		t.Error("unexpected script")
+	if strings.Count(buf.String(), `<script type="module" src="/_vela/assets/`) != 2 || strings.Contains(buf.String(), "selection.js") {
+		t.Error("expected just the upload and drag modules")
 	}
 	menu := strings.Split(buf.String(), "Actions for b.txt")[1]
 	for _, label := range []string{"Download", "Rename", "Move", "Edit metadata", "Change visibility", "Move to trash"} {

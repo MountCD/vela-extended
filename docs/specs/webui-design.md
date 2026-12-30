@@ -174,7 +174,9 @@ These exist in the default theme. Extend them; do not build parallels.
 | Toolbar | `.toolbar` | Page actions that wrap on narrow screens |
 | Tables | `.table` | Records stack below 640 px |
 | Upload | `.form` | Native file input and submit button |
-| Destination picker | `.picker` | Directory rows and breadcrumbs submit the current selection |
+| Upload queue | `.upload` | One surface with hairlines. Each row shows the path, progress, state and an available action. Drop notes appear in the same panel. Rows stack below 640 px. No animation |
+| Destination picker | `.picker` | Directory rows and breadcrumbs submit the current selection through the native move form |
+| Drop target | `.drop-target` | Only the current eligible target is highlighted. Use `--accent-soft` for the background, `--text` for text and a 2 px `--accent` outline |
 
 ## 5. Management components
 
@@ -273,8 +275,10 @@ right, and actions come last. Files always use the entry list.
 
 ### Upload and progress: `.upload`
 
-A native file input and a button in a form. JavaScript MAY add a drop area over
-the list, several files and per-file progress. Progress uses `progress`, and
+The upload link opens the native form without scripts or with a modifier key.
+An ordinary click opens the multi-file picker. The queue appears below the
+toolbar on first use. Cancel and Retry are native buttons named for the file.
+The status line announces outcomes once per file. Progress uses `progress`, and
 capacity uses `meter`, each with its value in text. Both take the value as an
 attribute, which avoids the inline styles that the CSP blocks.
 
@@ -371,3 +375,4 @@ between the theme and this document is a defect in one of them.
 | 2026-12-25 | JavaScript is allowed as progressive enhancement only | Upload progress, copying and drag-and-drop need it; nothing else should depend on it |
 | 2026-12-25 | The sign-in field keeps its `--border` edge until `.form` is implemented, then moves to `--border-strong` | The current edge is about 1.3:1 against its surroundings, below the 3:1 required of new controls |
 | 2026-12-26 | Management controls use native forms and disclosures without scripts | The stylesheet hash changes in the three anonymous fixtures |
+| 2026-12-27 | The upload queue refreshes the list after uploads and pending folder reads finish | Keep scroll position and failed rows in place. An error-free upload into a virtual directory can navigate to its ordinary URL |

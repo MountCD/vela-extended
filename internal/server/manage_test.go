@@ -350,7 +350,7 @@ func TestVirtualDirectories(t *testing.T) {
 	h.upload("a/note", "private")
 	checkEmpty(admin, "a/note/")
 	page := checkEmpty(admin, "a/b/c/")
-	for _, link := range []string{`href="/a/">a</a>`, `href="/_vela/directory?path=a%2Fb%2F">b</a>`, `href="/_vela/directory?path=a%2Fb%2F" title="Parent directory"`, `href="/_vela/directory?path=a%2Fb%2Fc%2F">c</a>`} {
+	for _, link := range []string{`href="/a/" data-drop="a/">a</a>`, `href="/_vela/directory?path=a%2Fb%2F" data-drop="a/b/">b</a>`, `href="/_vela/directory?path=a%2Fb%2F" title="Parent directory"`, `href="/_vela/directory?path=a%2Fb%2Fc%2F" data-drop="a/b/c/">c</a>`} {
 		if !strings.Contains(page, link) {
 			t.Errorf("missing %s", link)
 		}

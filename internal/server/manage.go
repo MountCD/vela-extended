@@ -54,6 +54,7 @@ func (s *Server) managementSession(r *http.Request, p *service.Principal) *index
 	view := sessionPage(r, p)
 	if view != nil && s.opts.WebWrite && p.Scope.Allows(api.ScopeRW) {
 		view.Write = true
+		view.MaxUpload = s.svc.Info(*p).Limits.MaxUploadBytes
 		view.CSRF = s.csrfToken(r)
 		view.Visibility = string(s.svc.DefaultVisibility())
 		view.Select = r.URL.Query().Get("select") == "1"

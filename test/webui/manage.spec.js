@@ -45,6 +45,9 @@ async function action(page, path, name) {
 
 test('create nested folders and upload @noscript', async ({ page, velad }) => {
   await openFolder(page, velad, 'create');
+  await expect(page.locator('.entry[data-path="create/note"]')).toBeVisible();
+  await expect(page.locator('.entry[draggable]')).toHaveCount(0);
+  await expect(page.locator('.upload')).toHaveCount(0);
   for (const name of ['outer', 'inner']) {
     await page.getByRole('link', { name: 'New directory' }).click();
     await page.getByLabel('Name', { exact: true }).fill(name);
