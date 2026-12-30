@@ -15,6 +15,7 @@ import (
 	"go.xchunk.org/vela/api"
 	"go.xchunk.org/vela/internal/keys"
 	"go.xchunk.org/vela/internal/service"
+	"go.xchunk.org/vela/internal/store"
 	"go.xchunk.org/vela/internal/wire"
 )
 
@@ -254,5 +255,27 @@ func TestServeWebSignIn(t *testing.T) {
 	wg.Wait()
 	if served.err != nil || !strings.Contains(served.stderr, "web sign-in enabled") || !strings.Contains(served.stderr, "without Secure") {
 		t.Fatalf("serve = %v\n%s", served.err, served.stderr)
+	}
+}
+
+func TestServeRejectsChangedHomesPrefix(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	vars := newEnv(t)
+	st, err := wire.OpenStorage(ctx, vars["VELA_DATA_DIR"], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.DB.Update(ctx, func(tx *store.Tx) error { return tx.SetHomesPrefix(ctx, "homes/") })
+	if closeErr := st.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	vars["VELA_HOMES_PREFIX"] = "people/"
+	r := execute(t, ctx, vars, func(net.Addr) { cancel() }, "serve")
+	if r.err == nil || !strings.Contains(r.err.Error(), "the homes directory is already homes/; it cannot be changed") {
+		t.Fatal(r.err)
 	}
 }

@@ -24,6 +24,8 @@ import (
 // Options are the tunables of the service, normally taken from the server
 // configuration.
 type Options struct {
+	// HomesPrefix is the proposed root for personal spaces.
+	HomesPrefix       string
 	RootIndex         api.IndexMode
 	PublicURL         string
 	ServerVersion     string
@@ -91,6 +93,9 @@ func New(d Deps, o Options) (*Service, error) {
 	}
 	if o.MaxUpload <= 0 || o.MaxCreate <= 0 || o.LinkDefaultTTL <= 0 || o.LinkMaxTTL < o.LinkDefaultTTL {
 		return nil, errors.New("service: invalid size or TTL limits")
+	}
+	if o.HomesPrefix == "" {
+		o.HomesPrefix = "homes/"
 	}
 	if o.RootIndex == "" {
 		o.RootIndex = api.IndexOn

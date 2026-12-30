@@ -34,6 +34,8 @@ const (
 
 // Config is the validated server configuration.
 type Config struct {
+	// HomesPrefix is the proposed root for personal spaces.
+	HomesPrefix          string
 	Storage              string
 	R2                   R2Config
 	MaxConcurrentUploads int
@@ -139,6 +141,7 @@ var settings = []setting{
 	{"VELA_LOG_FORMAT", "log-format", "json", "log format: json or text", parseLogFormat},
 	{"VELA_DEFAULT_VISIBILITY", "default-visibility", "unlisted", "visibility of new objects when the client sets none", parseVisibility},
 	{"VELA_ROBOTS", "robots", RobotsDeny, "robots.txt policy: deny (Disallow: /) or allow", parseRobots},
+	{"VELA_HOMES_PREFIX", "homes-prefix", "homes/", "top-level directory for personal spaces", stringSetting(func(c *Config) *string { return &c.HomesPrefix })},
 	{"VELA_WEB_AUTH", "web-auth", "off", "read-only web sign-in with an API key: on or off", switchSetting(func(c *Config) *bool { return &c.WebAuth })},
 	{"VELA_WEB_WRITE", "web-write", "off", "allow scoped web writes: on or off", switchSetting(func(c *Config) *bool { return &c.WebWrite })},
 	{"VELA_WEB_INSECURE_COOKIE", "web-insecure-cookie", "off", "send the web session cookie without Secure (plain-HTTP development only)", switchSetting(func(c *Config) *bool { return &c.WebInsecureCookie })},
@@ -200,6 +203,8 @@ func (c *Config) validate() error {
 			errs = append(errs, fmt.Errorf(format, args...))
 		}
 	}
+	prefix, err := api.CleanPrefix(c.HomesPrefix)
+	check(err == nil && prefix == c.HomesPrefix && strings.Count(prefix, "/") == 1, "VELA_HOMES_PREFIX must be one path segment followed by /")
 	check(c.Listen != "", "VELA_LISTEN must not be empty")
 	check(c.DataDir != "", "VELA_DATA_DIR must not be empty")
 	check(c.MaxUpload > 0, "VELA_MAX_UPLOAD must be positive")

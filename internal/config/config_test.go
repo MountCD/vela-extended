@@ -171,3 +171,15 @@ func TestWebAuth(t *testing.T) {
 		t.Fatalf("web settings = %+v, %v", c, err)
 	}
 }
+
+func TestHomesPrefix(t *testing.T) {
+	for _, prefix := range []string{"", "homes", "a/b/", "api/", "../", "/", "a//"} {
+		if _, err := Load(nil, env(map[string]string{"VELA_HOMES_PREFIX": prefix})); err == nil {
+			t.Errorf("accepted %q", prefix)
+		}
+	}
+	c, err := Load(nil, env(map[string]string{"VELA_HOMES_PREFIX": "people/"}))
+	if err != nil || c.HomesPrefix != "people/" {
+		t.Fatalf("config: %v %v", c, err)
+	}
+}

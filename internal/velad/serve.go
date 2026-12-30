@@ -68,6 +68,7 @@ func serve(ctx context.Context, cfg *config.Config, env Env) error {
 
 	svc, err := wire.NewService(st, clock.System{}, log, service.Options{
 		RootIndex:            cfg.RootIndex,
+		HomesPrefix:          cfg.HomesPrefix,
 		PublicURL:            cfg.PublicURL,
 		ServerVersion:        ver.Version,
 		MaxUpload:            cfg.MaxUpload,
@@ -82,6 +83,9 @@ func serve(ctx context.Context, cfg *config.Config, env Env) error {
 		WebSessionMax:        cfg.WebSessionMax,
 	})
 	if err != nil {
+		return err
+	}
+	if err := svc.CheckHomesPrefix(ctx); err != nil {
 		return err
 	}
 	if err := svc.EnsureSigningKey(ctx); err != nil {
