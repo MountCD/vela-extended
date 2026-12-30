@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -140,48 +141,109 @@ func TestAccountRepositories(t *testing.T) {
 }
 
 func TestMigrateAccountsKeepsV7Data(t *testing.T) {
+	testMigrateAccounts(t, 7)
+}
+
+// SeedV7Groups prepares the database for the service migration test.
+func SeedV7Groups(t *testing.T, path string) {
+	t.Helper()
+	ctx := context.Background()
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	migrateTo(t, s, 7)
+	err = s.Update(ctx, func(tx *Tx) error {
+		for _, group := range []string{"restore", "purge"} {
+			for _, name := range []string{"a", "b"} {
+				obj := newObject(group+"/"+name, api.Private)
+				entry := domain.TrashEntry{ID: obj.ID, Object: obj, DeletedAt: t0, GroupID: group, GroupKind: "selection"}
+				if err := tx.InsertTrash(ctx, entry); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMigrateAccountsKeepsReleaseData(t *testing.T) {
+	testMigrateAccounts(t, 6)
+}
+
+func testMigrateAccounts(t *testing.T, version int) {
+	t.Helper()
 	ctx := context.Background()
 	s, err := Open(ctx, filepath.Join(t.TempDir(), "vela.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	migrateTo(t, s, 7)
+	migrateTo(t, s, version)
 	live := newObject("docs/live", api.Private)
 	old := newObject("docs/old", api.Private)
+	trash := domain.TrashEntry{ID: "trash", Object: old, DeletedAt: t0, Seq: 1}
+	link := domain.Link{ID: "link", ObjectID: live.ID, SigningKeyID: "sign", Filename: "live", CreatedAt: t0, ExpiresAt: t0.Add(time.Hour)}
+	session := domain.WebSession{IDHash: []byte("session"), KeyID: "key", CreatedAt: t0, LastSeenAt: t0, ExpiresAt: t0.Add(time.Hour)}
 	err = s.Update(ctx, func(tx *Tx) error {
 		if err := tx.InsertObject(ctx, live); err != nil {
 			return err
 		}
-		if err := tx.InsertTrash(ctx, domain.TrashEntry{ID: "trash", Object: old, DeletedAt: t0, GroupID: "group", GroupBase: "docs/", GroupKind: "directory"}); err != nil {
-			return err
+		if version == 6 {
+			// The release schema has no group columns.
+			_, err := tx.tx.ExecContext(ctx, `INSERT INTO trash
+				(id, object_id, original_path, kind, blob_id, size, sha256, content_type, disposition, visibility,
+				 title, description, tags, created_at, updated_at, revision, deleted_at, seq)
+				VALUES (?, ?, ?, 'file', ?, 1, '00', 'text/plain', 'inline', 'private', '', '', '["a"]', ?, ?, 1, ?, 1)`,
+				trash.ID, old.ID, old.Path, old.BlobID, ms(t0), ms(t0), ms(t0))
+			if err != nil {
+				return err
+			}
+			if _, err := tx.tx.ExecContext(ctx, "UPDATE counters SET value = 1 WHERE name = 'trash'"); err != nil {
+				return err
+			}
+		} else {
+			trash.GroupID, trash.GroupBase, trash.GroupKind = "group", "docs/", "directory"
+			if err := tx.InsertTrash(ctx, trash); err != nil {
+				return err
+			}
 		}
 		if err := tx.InsertSigningKey(ctx, domain.SigningKey{ID: "sign", Secret: []byte("test"), CreatedAt: t0}); err != nil {
 			return err
 		}
-		if err := tx.InsertLink(ctx, domain.Link{ID: "link", ObjectID: live.ID, SigningKeyID: "sign", Filename: "live", CreatedAt: t0, ExpiresAt: t0.Add(time.Hour)}); err != nil {
+		if err := tx.InsertLink(ctx, link); err != nil {
 			return err
 		}
 		if err := tx.InsertAPIKey(ctx, domain.APIKey{ID: "key", Name: "test", Scope: "ro", SecretHash: []byte("test"), CreatedAt: t0}); err != nil {
 			return err
 		}
-		return tx.InsertWebSession(ctx, domain.WebSession{IDHash: []byte("session"), KeyID: "key", CreatedAt: t0, LastSeenAt: t0, ExpiresAt: t0.Add(time.Hour)})
+		return tx.InsertWebSession(ctx, session)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	from, to, err := s.Migrate(ctx)
-	if err != nil || from != 7 || to < 8 {
+	if err != nil || from != version || to < 8 {
 		t.Fatalf("migration %d to %d: %v", from, to, err)
 	}
-	if _, err := s.ObjectByID(ctx, live.ID); err != nil {
-		t.Fatal(err)
+	if got, err := s.ObjectByID(ctx, live.ID); err != nil || !reflect.DeepEqual(got, live) {
+		t.Fatalf("object: %+v %v", got, err)
 	}
-	if _, err := s.LinkByID(ctx, "link"); err != nil {
-		t.Fatal(err)
+	if got, err := s.LinkByID(ctx, "link"); err != nil || got.Link != link {
+		t.Fatalf("link: %+v %v", got, err)
 	}
-	if _, err := s.WebSessionByHash(ctx, []byte("session")); err != nil {
-		t.Fatal(err)
+	if got, err := s.WebSessionByHash(ctx, session.IDHash); err != nil || !reflect.DeepEqual(got, session) {
+		t.Fatalf("session: %+v %v", got, err)
+	}
+	if got, err := s.TrashByID(ctx, trash.ID); err != nil || !reflect.DeepEqual(got, trash) {
+		t.Fatalf("trash: %+v %v", got, err)
+	}
+	if version == 6 {
+		return
 	}
 	group, err := s.TrashGroup(ctx, "group")
 	if err != nil || len(group) != 1 || group[0].Object.ID != old.ID {
