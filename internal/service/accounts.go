@@ -72,7 +72,8 @@ func (s *Service) EnsureAccount(ctx context.Context, issuer, subject, name strin
 
 func claimHomes(ctx context.Context, w Writer, root string) error {
 	conflict := newErr(ErrConflict, nil, "%s is already in use; set VELA_HOMES_PREFIX to an unused directory", root)
-	path, err := w.FirstExisting(ctx, []string{strings.TrimSuffix(root, "/")})
+	rootPath := strings.TrimSuffix(root, "/")
+	path, err := w.FirstExisting(ctx, []string{rootPath})
 	if err != nil {
 		return err
 	}
@@ -86,12 +87,15 @@ func claimHomes(ctx context.Context, w Writer, root string) error {
 	if path != "" {
 		return conflict
 	}
-	trash, err := w.ListTrash(ctx, domain.TrashQuery{Prefix: root, Limit: 1})
-	if err != nil {
-		return err
-	}
-	if len(trash) > 0 {
-		return conflict
+	// A file at the root path falls outside the range starting at root/.
+	for _, query := range []domain.TrashQuery{{Path: rootPath, Limit: 1}, {Prefix: root, Limit: 1}} {
+		trash, err := w.ListTrash(ctx, query)
+		if err != nil {
+			return err
+		}
+		if len(trash) > 0 {
+			return conflict
+		}
 	}
 	dirs, err := w.SavedDirectoriesWithin(ctx, root)
 	if err != nil {

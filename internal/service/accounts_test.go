@@ -67,7 +67,7 @@ func TestEnsureAccountConcurrent(t *testing.T) {
 }
 
 func TestEnsureAccountConflicts(t *testing.T) {
-	for _, kind := range []string{"object", "below", "trash", "policy", "saved", "directory trash", "shared"} {
+	for _, kind := range []string{"object", "below", "trash", "trash at root", "policy", "saved", "directory trash", "shared"} {
 		t.Run(kind, func(t *testing.T) {
 			e := newEnv(t)
 			switch kind {
@@ -75,9 +75,13 @@ func TestEnsureAccountConflicts(t *testing.T) {
 				e.put("homes", "x", api.Private)
 			case "below":
 				e.put("homes/x", "x", api.Private)
-			case "trash":
-				e.put("homes/x", "x", api.Private)
-				if _, err := e.svc.TrashBatch(e.ctx, e.admin, []string{"homes/x"}); err != nil {
+			case "trash", "trash at root":
+				path := "homes/x"
+				if kind == "trash at root" {
+					path = "homes"
+				}
+				e.put(path, "x", api.Private)
+				if _, err := e.svc.TrashBatch(e.ctx, e.admin, []string{path}); err != nil {
 					t.Fatal(err)
 				}
 			default:
