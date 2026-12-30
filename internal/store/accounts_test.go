@@ -123,7 +123,8 @@ func TestAccountRepositories(t *testing.T) {
 			t.Fatal(table)
 		}
 	}
-	idleCutoff := t0.Add(30 * time.Minute)
+	// At the idle cutoff, only expiration can remove the touched session.
+	idleCutoff := active.LastSeenAt
 	idle := session
 	idle.IDHash = []byte("idle")
 	idle.ExpiresAt = session.ExpiresAt.Add(time.Hour)
