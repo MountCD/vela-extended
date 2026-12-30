@@ -383,5 +383,23 @@ h1 { font-size: 22px; overflow-wrap: anywhere; }
 }
 
 .drop-target, .crumbs a.drop-target { background: var(--accent-soft); color: var(--text); outline: 2px solid var(--accent); }
-.upload > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; overflow-wrap: anywhere; }
-.upload progress { max-width: 100%; accent-color: var(--accent); }
+.upload {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  margin-block: 16px;
+  overflow-wrap: anywhere;
+}
+.upload h2, .upload p { margin: 12px 16px; }
+.upload > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+.upload progress { width: 100%; min-width: 0; accent-color: var(--accent); }
+@media (width < 640px) {
+  .upload > div { grid-template-columns: minmax(0, 1fr); }
+}

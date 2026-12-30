@@ -19,11 +19,11 @@ entry below. Sessions of the final review end with `done`.
 | 01.6 Selection and trash | approved | 24ce03b–6d1167f, eed39c8, a33e86f | [Review](../../reviews/01-6.md) |
 | 01.7 Browser tests and documentation | approved | 97254c7–e21970f | [Review](../../reviews/01-7.md) |
 | 01 plan review | approved | 573e763–18b0268 | [Follow-up](#notes-for-later-stages) |
-| 02.1 Page contract | open | | |
-| 02.2 Upload queue | open | | |
-| 02.3 Dropping files and folders | open | | |
-| 02.4 Dragging entries | open | | |
-| 02 plan review | open | | |
+| 02.1 Page contract | approved | 5327865–b2d45ac | [Review](../../reviews/02-1.md) |
+| 02.2 Upload queue | approved | 772134a–a73b600, bcf98d5, 49b07cd | [Review](../../reviews/02-2.md) |
+| 02.3 Dropping files and folders | approved | 6a07ca6–6a60b73, 8a9257d | [Review](../../reviews/02-3.md) |
+| 02.4 Dragging entries | approved | 39efba6–f6f95e9, 966b866 | [Review](../../reviews/02-4.md) |
+| 02 plan review | approved | 0367638–14527fd | [Review](../../reviews/02-plan.md) |
 | 03.1 Structure, configuration, database | approved | 710b02d–5a76ae3 | [Sol follow-up](#notes-for-later-stages) |
 | 03.2 Accounts and sessions | approved | 92564ce–62e94f9 | [Review](../../reviews/03-2.md) |
 | 03.3 Pages for sign-in and setup | approved | 4d53784–8a84cfc | [Review](../../reviews/03-3.md) |
@@ -158,6 +158,62 @@ Newest first: `stage — note`.
   `make build-auth`. The owner confirmed that the OIDC integration check
   becomes mandatory when task 03.5.3 introduces it.
 
+- 02.4 follow-up: List refresh waits while an internal drag is active.
+  Canceling the drag wakes a deferred refresh, while accepting the drop
+  submits the Move form. Two native Chromium regressions failed before the
+  fix and passed three times each afterward. The full 62-test browser suite
+  passed with one worker and one retry. An existing upload interception
+  test passed on retry. `make test` with `umask 0022`, `make lint`, and
+  `make check-neutrality` passed.
+
+- 02.4: The original drag test was restored and failed on the absent
+  `draggable` attribute before implementation. Its assertions still run in
+  `drag.spec.js`. Internal drags submit a native form to the existing Move
+  handler. They use server-provided paths and keep the ordinary Move form
+  available for keyboard and touch. The synthetic cross-window test checks
+  that a destination without local drag state ignores the move payload.
+  The full Chromium run passed all 60 tests on retry. In the first run,
+  one existing upload test's Playwright route did not intercept its requests.
+  That test then passed three isolated runs. `make test` with `umask 0022`,
+  `make lint`, and `make check-neutrality` also passed.
+
+- 02.3 follow-up: The drop module defers list refresh while it reads accepted
+  drops, including when a refresh fetch is already in flight. A notes-only
+  drop keeps its note visible on the virtual page. All 51 browser tests passed
+  before the switch to `CustomEvent`. Both refresh regression tests passed
+  again after the switch, along with `make test` with `umask 0022`,
+  `make lint`, and `make check-neutrality`.
+
+- 02.3: External drags reuse the existing `.drop-target` style. The walker
+  snapshots all browser entries before awaiting any reads. It counts files
+  across the entire drop and sends no files if either limit is exceeded.
+  An unreadable entry supplies the name for a final queue row and is never
+  submitted. The server rejects invalid directory names, including backslashes
+  and control characters. Queue paths are relative to the current directory,
+  including `../` for ancestor targets. The internal drag state belongs to
+  02.4. Passed all 49 browser tests, `make test` with `umask 0022`,
+  `make lint`, and `make check-neutrality`.
+
+- 02.2: The picker and drop handlers share the vela:upload event.
+  The queue reads the CSRF field on each attempt. A 413 with a
+  too_large result uses the server's final message. The summary
+  announces the last completed file. The refresh discards stale
+  responses if more uploads start and includes the empty notice
+  alongside the parent row when present. The saving test dispatches
+  a progress event because Playwright holds the request before the
+  browser sends the body. Passed make test, make lint, make
+  check-neutrality and make test-webui.
+
+- 02.1: The current directory is a breadcrumb link, so it carries
+  data-drop when writable. ParentPrefix supplies the unescaped target
+  even for virtual directories. The template loads each module with
+  its own asset hash. The old drag-drop.js sketch was removed early
+  because its imports bypassed those hashes and its target lookup
+  depended on data-prefix. Stage 02.3 starts with an empty module.
+  Stage 02.2 must initialize upload.js directly. The selection module
+  reads the current boxes on every change and vela:list. Passed make
+  test, make lint, make check-neutrality and all 27 browser tests.
+
 - 01 plan review approved — Follow-up closed P01-R1 through P01-R4 in
   12d6a29, 279c08c, 247fd69 and 05df48d. Browser regressions in 18b0268
   cover stale visibility forms, scoped edits and directory settings retries.
@@ -249,9 +305,9 @@ Newest first: `stage — note`.
 - 01.2 — Initial review. On clean commit 1236b1f, `make test`,
   `make lint`, `make check-neutrality` and `make test-webui` passed.
   The original drag test failed when the script was removed. The owner approved
-  moving it to 02.4.1. The original assertions are in
-  [drag.stage-2.4.1.js](../../test/webui/drag.stage-2.4.1.js). Task 02.4.1
-  restores Playwright discovery by renaming it to drag.spec.js. The four
+  moving it to 02.4.1. The original assertions are now in
+  [drag.spec.js](../../test/webui/drag.spec.js). Task 02.4.1
+  restored Playwright discovery by renaming the deferred test. The four
   active browser tests passed with scripts enabled and disabled.
   The only difference in the three anonymous fixtures is the CSS hash.
   The title still compares the display path with "/" for the root title.

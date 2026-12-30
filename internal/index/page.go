@@ -28,6 +28,7 @@ const (
 // Session describes the signed-in web session a page is rendered for. Pages
 // for anonymous visitors have none.
 type Session struct {
+	MaxUpload int64 `json:"-"`
 	// Write enables management controls. CSRF is only sent in HTML forms.
 	Write bool   `json:"-"`
 	CSRF  string `json:"-"`
@@ -56,8 +57,10 @@ type Site struct {
 
 // Crumb is one breadcrumb: the root and every directory up to the current one.
 type Crumb struct {
-	Name string `json:"name"`
-	URL  string `json:"url"`
+	Can    Actions `json:"-"`
+	Prefix string  `json:"-"`
+	Name   string  `json:"name"`
+	URL    string  `json:"url"`
 }
 
 // Dir is a sub-directory row.
@@ -104,6 +107,8 @@ type File struct {
 
 // Page is the data of an index page (and of ?format=json).
 type Page struct {
+	ParentPrefix string  `json:"-"`
+	ParentCan    Actions `json:"-"`
 	// Directory is the canonical prefix without a leading slash.
 	Directory    string    `json:"-"`
 	Can          Actions   `json:"-"`
@@ -203,7 +208,7 @@ func BuildPage(site Site, version, prefix string, dirs []DirEntry, files []domai
 		Can:         can(prefix),
 		Site:        site,
 		Path:        "/" + prefix,
-		Breadcrumbs: breadcrumbs(site, prefix),
+		Breadcrumbs: breadcrumbs(site, prefix, can),
 		Dirs:        make([]Dir, 0, len(dirs)),
 		Files:       make([]File, 0, len(files)),
 		GeneratedAt: now.UTC(),
@@ -213,7 +218,9 @@ func BuildPage(site Site, version, prefix string, dirs []DirEntry, files []domai
 	p.Title = site.Title
 	if prefix != "" {
 		p.Title = api.BaseName(prefix)
-		p.Parent = "/" + api.EscapePath(api.ParentPrefix(prefix))
+		p.ParentPrefix = api.ParentPrefix(prefix)
+		p.ParentCan = can(p.ParentPrefix)
+		p.Parent = "/" + api.EscapePath(p.ParentPrefix)
 	}
 	// A selection may include directories, whose metadata applies to their files.
 	include := func(a Actions) {
@@ -298,15 +305,15 @@ func fileFlags(session *Session, o domain.Object) []string {
 	return flags
 }
 
-func breadcrumbs(site Site, prefix string) []Crumb {
-	crumbs := []Crumb{{Name: site.Title, URL: "/"}}
+func breadcrumbs(site Site, prefix string, can func(string) Actions) []Crumb {
+	crumbs := []Crumb{{Can: can(""), Name: site.Title, URL: "/"}}
 	acc := ""
 	for _, seg := range strings.Split(strings.TrimSuffix(prefix, "/"), "/") {
 		if seg == "" {
 			continue
 		}
 		acc += seg + "/"
-		crumbs = append(crumbs, Crumb{Name: seg, URL: "/" + api.EscapePath(acc)})
+		crumbs = append(crumbs, Crumb{Prefix: acc, Can: can(acc), Name: seg, URL: "/" + api.EscapePath(acc)})
 	}
 	return crumbs
 }

@@ -7,6 +7,9 @@
 - Enable browser file management with `VELA_WEB_WRITE=on` and
   `VELA_WEB_AUTH=on`. Write-capable sessions can upload, organize files,
   edit metadata and visibility, and restore trash groups without scripts.
+- Add a browser upload queue with progress, cancel and retry. Drop local
+  files and folders to upload them, or drag entries into a directory to move
+  them. Drag moves submit to the same handler as the Move form.
 
 - Add the standalone Vela Auth server, its OpenID Connect provider and local
   account administration. Signed-in users can change their username or
