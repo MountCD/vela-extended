@@ -290,3 +290,34 @@ type LinkQuery struct {
 	IncludeRevoked bool
 	Now            time.Time
 }
+
+// Account identifies one issuer and subject independently of the display name.
+type Account struct {
+	ID, Issuer, Subject, Name string
+	CreatedAt, UpdatedAt      time.Time
+}
+
+// Space reserves a personal or shared prefix.
+type Space struct {
+	Prefix, Kind, AccountID string
+	CreatedAt               time.Time
+}
+
+// AccountSession holds the credentials and lifetime of a browser session.
+type AccountSession struct {
+	IDHash                           []byte
+	AccountID, AccessToken           string
+	CreatedAt, LastSeenAt, ExpiresAt time.Time
+}
+
+// SavedDirectory survives removal of its last object.
+type SavedDirectory struct {
+	ID, Prefix, CreatorAccountID string
+}
+
+// DirectoryTrashEntry preserves a directory's identity for restoration.
+type DirectoryTrashEntry struct {
+	ID, OriginalPrefix, CreatorAccountID     string
+	DeletedAt                                time.Time
+	DeletedBy, GroupID, GroupBase, GroupKind string
+}

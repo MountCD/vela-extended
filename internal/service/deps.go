@@ -11,6 +11,18 @@ import (
 
 // Reader is the read side of the repository.
 type Reader interface {
+	AccountByIdentity(ctx context.Context, issuer, subject string) (domain.Account, error)
+	AccountByID(ctx context.Context, id string) (domain.Account, error)
+	SpaceByAccount(ctx context.Context, id string) (domain.Space, error)
+	Spaces(ctx context.Context) ([]domain.Space, error)
+	SpacesOverlapping(ctx context.Context, prefix string) ([]domain.Space, error)
+	HomesPrefix(ctx context.Context) (string, error)
+	AccountSessionByHash(ctx context.Context, hash []byte) (domain.AccountSession, error)
+	SavedDirectoryByPrefix(ctx context.Context, prefix string) (domain.SavedDirectory, error)
+	SavedDirectoriesWithin(ctx context.Context, prefix string) ([]domain.SavedDirectory, error)
+	DirectoryTrashGroup(ctx context.Context, id string) ([]domain.DirectoryTrashEntry, error)
+	DirectoryTrashWithin(ctx context.Context, prefix string) ([]domain.DirectoryTrashEntry, error)
+
 	DirPoliciesVersion(ctx context.Context) (int64, error)
 	DirPolicies(ctx context.Context) ([]api.DirPolicy, error)
 	DirPolicyByPrefix(ctx context.Context, prefix string) (api.DirPolicy, error)
@@ -49,6 +61,21 @@ type Reader interface {
 // Writer is a write transaction; it can also read its own uncommitted state.
 type Writer interface {
 	Reader
+
+	InsertAccount(ctx context.Context, a domain.Account) error
+	UpdateAccountName(ctx context.Context, id, name string, at time.Time) error
+	InsertSpace(ctx context.Context, space domain.Space) error
+	SetHomesPrefix(ctx context.Context, prefix string) error
+	InsertAccountSession(ctx context.Context, session domain.AccountSession) error
+	TouchAccountSession(ctx context.Context, hash []byte, at time.Time) error
+	DeleteAccountSession(ctx context.Context, hash []byte) error
+	DeleteAccountSessions(ctx context.Context, accountID string) (int, error)
+	DeleteStaleAccountSessions(ctx context.Context, now, idleCutoff time.Time) (int, error)
+	InsertSavedDirectory(ctx context.Context, dir domain.SavedDirectory) error
+	UpdateSavedDirectoryPrefix(ctx context.Context, id, prefix string) error
+	DeleteSavedDirectory(ctx context.Context, id string) error
+	InsertDirectoryTrash(ctx context.Context, entry domain.DirectoryTrashEntry) error
+	DeleteDirectoryTrash(ctx context.Context, id string) error
 
 	PutDirPolicy(ctx context.Context, p api.DirPolicy) error
 	DeleteDirPolicy(ctx context.Context, prefix string) error
