@@ -50,6 +50,13 @@ func TestLayering(t *testing.T) {
 	for sc.Scan() {
 		fields := strings.Fields(sc.Text())
 		pkg := strings.TrimPrefix(fields[0], module+"/")
+		if pkg == "internal/access" {
+			for _, imp := range fields[1:] {
+				if imp != module+"/api" {
+					t.Errorf("access imports %s, only api is allowed", imp)
+				}
+			}
+		}
 		for _, r := range rules {
 			if pkg != r.from && !strings.HasPrefix(pkg, r.from+"/") {
 				continue
