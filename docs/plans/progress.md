@@ -31,7 +31,7 @@ entry below. Sessions of the final review end with `done`.
 | 03.5 Administration and image | approved | a6ceb99–e8a9826, 6c14122 | [Review](../../reviews/03-5.md) |
 | 03.6 Account pages | approved | c25106f–c6937bb, 909faf6, e78feb4 | [Review](../../reviews/03-6.md) |
 | 03 plan review | approved | 710b02d–6c14122 | [Review](../../reviews/03-plan.md) |
-| 04.1 Access rules and database | changes required | 5c9defd–5f6465d, 2afa2de–2034d80 | [Review](../../reviews/04-1.md) |
+| 04.1 Access rules and database | review | 5c9defd–5f6465d, 2afa2de–2034d80, 0e16780 | [Review](../../reviews/04-1.md) |
 | 04.2 Principal | open | | |
 | 04.3 Personal files stay private | open | | |
 | 04.4 Sign-in through Vela Auth | open | | |
@@ -67,7 +67,10 @@ None.
 
 ## Notes for later stages
 
-- 04.1 follow-up review at dc59a97 closed R1 and R2. R3 still needs an independent expiration case. See reviews/04-1.md.
+- 04.1 — Review P04.1-R3 again at 0e16780. The idle cutoff now equals the
+  touched session’s last activity. All four stage checks passed. Temporary
+  overlays confirmed that the test detects either missing cleanup predicate,
+  both incorrect boundary comparisons and skipped directory deletion.
 - 04.1 follow-up. Please review P04.1-R1 through R3 again. The first account
   now checks the exact file path in trash as well as descendants. The
   embedded migrations through 0006 match release v0.11.1 (7d7880f).
