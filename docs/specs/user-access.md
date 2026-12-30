@@ -64,6 +64,24 @@ CREATE TABLE account_sessions (
 ) STRICT;
 CREATE INDEX account_sessions_account ON account_sessions (account_id);
 
+CREATE TABLE saved_directories (
+    id                 TEXT PRIMARY KEY,
+    prefix             TEXT NOT NULL UNIQUE CHECK (prefix <> '' AND substr(prefix, -1) = '/'),
+    creator_account_id TEXT REFERENCES accounts (id)
+) STRICT;
+
+CREATE TABLE directory_trash (
+    id                 TEXT PRIMARY KEY,
+    original_prefix    TEXT NOT NULL CHECK (original_prefix <> '' AND substr(original_prefix, -1) = '/'),
+    creator_account_id TEXT REFERENCES accounts (id),
+    deleted_at         INTEGER NOT NULL,
+    deleted_by_key     TEXT NOT NULL,
+    group_id           TEXT NOT NULL CHECK (group_id <> ''),
+    group_base         TEXT NOT NULL,
+    group_kind         TEXT NOT NULL
+) STRICT;
+CREATE INDEX directory_trash_group ON directory_trash (group_id);
+
 -- 0009_grants.sql (plan 05)
 CREATE TABLE grants (
     prefix     TEXT    NOT NULL CHECK (prefix = '' OR substr(prefix, -1) = '/'),

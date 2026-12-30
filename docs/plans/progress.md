@@ -31,7 +31,7 @@ entry below. Sessions of the final review end with `done`.
 | 03.5 Administration and image | approved | a6ceb99–e8a9826, 6c14122 | [Review](../../reviews/03-5.md) |
 | 03.6 Account pages | approved | c25106f–c6937bb, 909faf6, e78feb4 | [Review](../../reviews/03-6.md) |
 | 03 plan review | approved | 710b02d–6c14122 | [Review](../../reviews/03-plan.md) |
-| 04.1 Access rules and database | blocked | 5c9defd | |
+| 04.1 Access rules and database | in progress | 5c9defd | |
 | 04.2 Principal | open | | |
 | 04.3 Personal files stay private | open | | |
 | 04.4 Sign-in through Vela Auth | open | | |
@@ -63,9 +63,13 @@ entry below. Sessions of the final review end with `done`.
 
 ## Blocked
 
-- 04.1.2 next. docs/plans/04-accounts-and-personal-spaces.md:71 requires saved directory and directory trash repositories. docs/specs/user-access.md:39,112,470 specifies the data and behavior but omits their SQL and repository signatures. Per plans/README.md:44, specify both in ACC and the plan or explicitly delegate those choices before continuing. Task 04.1.1 uses string fields Kind, Prefix and Label for Location.
+None.
 
 ## Notes for later stages
+
+- 04.1.1 uses string fields Kind, Prefix and Label for Location. The owner
+  approved separate directory tables and repository methods for 04.1.2.
+  See ACC 2 and task 4.1.2 for the contract.
 
 Newest first: `stage — note`.
 

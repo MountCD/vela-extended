@@ -72,6 +72,45 @@ LastSeenAt, ExpiresAt}`; reader methods `AccountByIdentity`, `AccountByID`,
   tables and repositories (ACC 3.1 and 8). Keep file and symlink trash rows
   compatible. Index saved prefixes and directory trash group IDs.
 
+Repository signatures use `ctx context.Context` as the first argument.
+The types below are from `domain`. Empty account IDs map to SQL NULL for
+shared spaces and key-created directories. Missing single rows return
+`domain.ErrNotFound`, except an unclaimed homes root returns an empty string.
+Within queries include the exact prefix and descendants, ordered by prefix
+then ID. Overlap includes ancestors. The homes root is inserted only once.
+
+```go
+AccountByIdentity(ctx context.Context, issuer, subject string) (domain.Account, error)
+AccountByID(ctx context.Context, id string) (domain.Account, error)
+SpaceByAccount(ctx context.Context, id string) (domain.Space, error)
+Spaces(ctx context.Context) ([]domain.Space, error)
+SpacesOverlapping(ctx context.Context, prefix string) ([]domain.Space, error)
+HomesPrefix(ctx context.Context) (string, error)
+AccountSessionByHash(ctx context.Context, hash []byte) (domain.AccountSession, error)
+SavedDirectoryByPrefix(ctx context.Context, prefix string) (domain.SavedDirectory, error)
+SavedDirectoriesWithin(ctx context.Context, prefix string) ([]domain.SavedDirectory, error)
+DirectoryTrashGroup(ctx context.Context, id string) ([]domain.DirectoryTrashEntry, error)
+DirectoryTrashWithin(ctx context.Context, prefix string) ([]domain.DirectoryTrashEntry, error)
+
+InsertAccount(ctx context.Context, a domain.Account) error
+UpdateAccountName(ctx context.Context, id, name string, at time.Time) error
+InsertSpace(ctx context.Context, space domain.Space) error
+SetHomesPrefix(ctx context.Context, prefix string) error
+InsertAccountSession(ctx context.Context, session domain.AccountSession) error
+TouchAccountSession(ctx context.Context, hash []byte, at time.Time) error
+DeleteAccountSession(ctx context.Context, hash []byte) error
+DeleteAccountSessions(ctx context.Context, accountID string) (int, error)
+DeleteStaleAccountSessions(ctx context.Context, now, idleCutoff time.Time) (int, error)
+InsertSavedDirectory(ctx context.Context, dir domain.SavedDirectory) error
+UpdateSavedDirectoryPrefix(ctx context.Context, id, prefix string) error
+DeleteSavedDirectory(ctx context.Context, id string) error
+InsertDirectoryTrash(ctx context.Context, entry domain.DirectoryTrashEntry) error
+DeleteDirectoryTrash(ctx context.Context, id string) error
+```
+
+Stale account sessions expire at or before now or were last seen before
+idleCutoff. Stage 4.5 integrates the two member types for group operations.
+
 **Tests:** migration from a `v0.11.1` database with objects, trash, links and
 sessions; constraints; each method; backups contain the new tables; older
 file-only groups are still listed, restorable and purgeable.
