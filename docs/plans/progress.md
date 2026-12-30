@@ -31,7 +31,7 @@ entry below. Sessions of the final review end with `done`.
 | 03.5 Administration and image | approved | a6ceb99–e8a9826, 6c14122 | [Review](../../reviews/03-5.md) |
 | 03.6 Account pages | approved | c25106f–c6937bb, 909faf6, e78feb4 | [Review](../../reviews/03-6.md) |
 | 03 plan review | approved | 710b02d–6c14122 | [Review](../../reviews/03-plan.md) |
-| 04.1 Access rules and database | review | 5c9defd–5f6465d | |
+| 04.1 Access rules and database | changes required | 5c9defd–5f6465d | [Review](../../reviews/04-1.md) |
 | 04.2 Principal | open | | |
 | 04.3 Personal files stay private | open | | |
 | 04.4 Sign-in through Vela Auth | open | | |
